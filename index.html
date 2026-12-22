@@ -56,8 +56,10 @@
                 <div class="sidebar-footer">
                     <button class="sf-btn sf-btn-accent" id="btn-add-cabinet"><i class="fas fa-plus"></i> <i class="fas fa-box"></i> Szafka</button>
                     <button class="sf-btn sf-btn-accent" id="btn-add-shelf"><i class="fas fa-plus"></i> <i class="fas fa-columns"></i> Regał</button>
-                    <button class="sf-btn sf-btn-muted" id="btn-add-drawer" disabled title="Wkrótce dostępne"><i class="fas fa-plus"></i> <i class="fas fa-inbox"></i> Komoda</button>
+                    <button class="sf-btn sf-btn-accent" id="btn-add-drawer"><i class="fas fa-plus"></i> <i class="fas fa-inbox"></i> Komoda</button>
                     <button class="sf-btn sf-btn-accent" id="btn-add-panel"><i class="fas fa-plus"></i> <i class="fas fa-square"></i> Płyta</button>
+                    <button class="sf-btn sf-btn-accent sf-btn-wide" id="btn-add-nightstand" title="Otwarta wnęka u góry, pod nią szuflada"><i class="fas fa-plus"></i> <i class="fas fa-bed"></i> Szafka nocna</button>
+                    <button class="sf-btn sf-btn-accent sf-btn-wide" id="btn-add-niche" title="Szafka z drzwiami na otwartym regale na elementy ozdobne, razem w maskownicach"><i class="fas fa-plus"></i> <i class="fas fa-window-maximize"></i> Szafka z regałem</button>
                 </div>
             </aside>
 
@@ -72,18 +74,30 @@
                     <button class="vp-btn" data-view="top" title="Góra"><i class="fas fa-square"></i> G</button>
                     <button class="vp-btn" data-view="right" title="Prawo"><i class="fas fa-square"></i> B</button>
                     <div class="vp-sep"></div>
+                    <button class="vp-btn" data-tool="move" title="Przesuń element (M)"><i class="fas fa-arrows-alt"></i></button>
+                    <button class="vp-btn" data-tool="resize" title="Zmień rozmiar elementu (S)"><i class="fas fa-expand-alt"></i></button>
+                    <button class="vp-btn" data-tool="split" title="Podziel płytę (C)"><i class="fas fa-cut"></i></button>
+                    <button class="vp-btn" data-tool="measure" title="Miara: odległość między narożnikami, krawędziami i płaszczyznami (U)"><i class="fas fa-ruler"></i></button>
+                    <div class="vp-sep"></div>
                     <button class="vp-btn" id="btn-toggle-grid" title="Siatka"><i class="fas fa-th"></i></button>
                     <button class="vp-btn" id="btn-toggle-labels" title="Etykiety elementów"><i class="fas fa-tags"></i></button>
                     <button class="vp-btn" id="btn-toggle-back" title="Pokaż/ukryj plecy"><i class="fas fa-eye"></i></button>
                     <button class="vp-btn" id="btn-exploded" title="Exploded view"><i class="fas fa-expand-arrows-alt"></i></button>
-                    <button class="vp-btn" id="btn-toggle-doors" title="Otwórz/zamknij drzwi"><i class="fas fa-door-open"></i></button>
+                    <button class="vp-btn" id="btn-toggle-doors" title="Otwórz/zamknij drzwi i szuflady"><i class="fas fa-door-open"></i></button>
                     <button class="vp-btn" id="btn-fit-view" title="Dopasuj widok"><i class="fas fa-compress-arrows-alt"></i></button>
                 </div>
+
+                <!-- Active 3D tool: values before / after (filled by js/gizmo.js) -->
+                <div class="vp-tool-panel" id="vp-tool-panel" style="display:none"></div>
+
+                <!-- Distance label of the measuring tool (positioned by js/measure.js) -->
+                <div class="vp-measure-label" id="vp-measure-label" style="display:none"></div>
 
                 <!-- Mouse controls hint -->
                 <div class="vp-hint" id="vp-hint">
                     <span><i class="fas fa-mouse-pointer"></i> LPM: obracanie</span>
                     <span>PPM: przesuwanie</span>
+                    <span>PPM klik: menu</span>
                     <span>Scroll: zoom</span>
                     <span>2×klik: dopasuj widok</span>
                 </div>
@@ -155,6 +169,12 @@
                         <input type="number" id="nf-depth" value="560" min="100" max="1200" step="1">
                     </div>
                 </div>
+                <div class="form-row" id="nf-carcass-depth-group">
+                    <div class="form-group full">
+                        <label>Głębokość korpusu bez frontów (mm)</label>
+                        <input type="number" id="nf-carcass-depth" value="542" disabled>
+                    </div>
+                </div>
                 <div class="form-row">
                     <div class="form-group full">
                         <label>Obrzeże</label>
@@ -162,17 +182,39 @@
                     </div>
                 </div>
 
+                <!-- Cabinet on a niche ("Szafka z regałem") -->
+                <div id="nf-niche-opts" class="form-section" style="display:none">
+                    <h4><i class="fas fa-window-maximize"></i> Regał pod szafką</h4>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Wysokość regału w świetle (mm)</label>
+                            <input type="number" id="nf-niche-height" value="200" min="50" max="1000" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label>Wysokość korpusu szafki (mm)</label>
+                            <input type="number" id="nf-niche-cabinet-height" value="666" disabled>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Cabinet/Shelf shared options -->
                 <div id="nf-cabinet-opts" class="form-section">
                     <h4><i class="fas fa-th-list"></i> Opcje konstrukcji</h4>
-                    <div class="form-row">
+                    <div class="form-row" id="nf-shelves-row">
                         <div class="form-group">
                             <label>Liczba półek</label>
                             <input type="number" id="nf-shelves" value="2" min="0" max="20" step="1">
                         </div>
                         <div class="form-group">
                             <label>Cofnięcie półek od przodu (mm)</label>
-                            <input type="number" id="nf-back-offset" value="0" min="0" max="100" step="1">
+                            <input type="number" id="nf-back-offset" value="10" min="0" max="100" step="1">
+                        </div>
+                        <div class="form-group" id="nf-divider-group">
+                            <label>Przegroda pionowa</label>
+                            <select id="nf-divider">
+                                <option value="none">Brak</option>
+                                <option value="center">Na środku</option>
+                            </select>
                         </div>
                     </div>
                     <div class="form-row">
@@ -184,6 +226,10 @@
                                 <option value="plate18">Płyta 18mm</option>
                             </select>
                         </div>
+                        <div class="form-group" id="nf-back-inset-group">
+                            <label>Plecy HDF mniejsze z każdej krawędzi (mm)</label>
+                            <input type="number" id="nf-back-inset" value="2" min="0" max="10" step="0.5">
+                        </div>
                     </div>
                     <div class="form-row">
                         <div class="form-group">
@@ -191,6 +237,15 @@
                             <select id="nf-top-option">
                                 <option value="none">Brak</option>
                                 <option value="maskownica">Maskownica</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Maskownica boczna</label>
+                            <select id="nf-side-option">
+                                <option value="none">Brak</option>
+                                <option value="left">Lewa</option>
+                                <option value="right">Prawa</option>
+                                <option value="both">Obie</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -208,16 +263,39 @@
                     </div>
                 </div>
 
-                <!-- Door options (cabinet only) -->
-                <div id="nf-door-opts" class="form-section" style="display:none">
-                    <h4><i class="fas fa-door-open"></i> Drzwiczki</h4>
+                <!-- Drawer unit options -->
+                <div id="nf-drawer-opts" class="form-section" style="display:none">
+                    <h4><i class="fas fa-inbox"></i> Szuflady</h4>
                     <div class="form-row">
+                        <div class="form-group" id="nf-drawers-count-group">
+                            <label>Liczba szuflad</label>
+                            <input type="number" id="nf-drawers-count" value="3" min="1" max="10" step="1">
+                        </div>
+                        <div class="form-group" id="nf-drawer-front-h-group" style="display:none">
+                            <label>Wysokość czoła szuflady (mm)</label>
+                            <input type="number" id="nf-drawer-front-h" value="140" min="60" max="600" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label>Luz na prowadnicę (mm / stronę)</label>
+                            <input type="number" id="nf-slide-clearance" value="13" min="5" max="30" step="0.5">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Front gaps: doors of a cabinet or drawer fronts of a drawer unit -->
+                <div id="nf-door-opts" class="form-section" style="display:none">
+                    <h4><i class="fas fa-door-open"></i> <span id="nf-door-opts-title">Drzwiczki</span></h4>
+                    <div class="form-row" id="nf-door-count-row">
                         <div class="form-group">
                             <label>Liczba drzwi</label>
                             <select id="nf-door-count">
                                 <option value="1">1 drzwi</option>
                                 <option value="2">2 drzwi</option>
                             </select>
+                        </div>
+                        <div class="form-group" id="nf-door-left-group" style="display:none">
+                            <label>Szerokość lewych drzwi (mm, puste = automatycznie)</label>
+                            <input type="number" id="nf-door-left-width" value="" placeholder="auto" min="0" max="3000" step="0.5">
                         </div>
                     </div>
                     <div class="form-row" id="nf-door-gaps-row">
@@ -240,23 +318,8 @@
                     </div>
                     <div class="form-row" id="nf-door-between-row" style="display:none">
                         <div class="form-group">
-                            <label>Luz między drzwiami (mm)</label>
+                            <label id="nf-door-between-label">Luz między drzwiami (mm)</label>
                             <input type="number" id="nf-door-gap-between" value="3" min="0" max="10" step="0.5">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Drawer-specific options -->
-                <div id="nf-drawer-opts" class="form-section" style="display:none">
-                    <h4><i class="fas fa-inbox"></i> Opcje komody</h4>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label>Liczba szuflad</label>
-                            <input type="number" id="nf-drawers-count" value="3" min="1" max="10" step="1">
-                        </div>
-                        <div class="form-group">
-                            <label>Wysokość czoła szuflady (mm)</label>
-                            <input type="number" id="nf-drawer-front-h" value="200" min="80" max="400" step="1">
                         </div>
                     </div>
                 </div>
@@ -351,14 +414,21 @@
     <!-- ═══════════ NOTIFICATION CONTAINER ═══════════ -->
     <div id="notifications"></div>
 
+    <!-- Value readout that follows the cursor while dragging a 3D handle -->
+    <div class="vp-drag-tip" id="vp-drag-tip" style="display:none"></div>
+
     <!-- ═══════════ SCRIPTS ═══════════ -->
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <script src="js/store.js"></script>
     <script src="js/models.js"></script>
+    <script src="js/element-ops.js"></script>
     <script src="js/viewport.js"></script>
+    <script src="js/measure.js"></script>
+    <script src="js/gizmo.js"></script>
     <script src="js/export.js"></script>
     <script src="js/ui.js"></script>
+    <script src="js/contextmenu.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

@@ -8,34 +8,36 @@ window.FP = window.FP || {};
     'use strict';
 
     // ─── Material & Edge Presets ───
+    // Defaults taken from the user's own set (export "materialy_fp (2).json", 2026-11-22),
+    // names and codes exactly as exported.
+    // 'lam_bialy_18' and 'hdf_bialy_3' are referenced by the generators and the new-furniture
+    // form as fallbacks, so those ids must stay in the list. Edge bands have no such id:
+    // the default band is simply the first one (Store.defaultEdgeBand).
+    // `grain: true` = wood decor: the grain direction matters when cutting (Export.grainLayout).
     const MATERIALS = [
-        { id: 'lam_bialy_18',       name: 'Biały 18mm',              thickness: 18, color: '#F5F5F0', code: 'LAM_BIALY_18',       type: 'laminate' },
-        { id: 'lam_dab_craft_18',   name: 'Dąb Craft 18mm',          thickness: 18, color: '#C4A46C', code: 'LAM_DAB_CRAFT_18',   type: 'laminate' },
-        { id: 'lam_dab_sonoma_18',  name: 'Dąb Sonoma 18mm',         thickness: 18, color: '#D4B98A', code: 'LAM_DAB_SONOMA_18',  type: 'laminate' },
-        { id: 'lam_orzech_18',      name: 'Orzech 18mm',             thickness: 18, color: '#6B4226', code: 'LAM_ORZECH_18',      type: 'laminate' },
-        { id: 'lam_czarny_18',      name: 'Czarny 18mm',             thickness: 18, color: '#2D2D2D', code: 'LAM_CZARNY_18',      type: 'laminate' },
-        { id: 'lam_antracyt_18',    name: 'Antracyt 18mm',           thickness: 18, color: '#4A4A4A', code: 'LAM_ANTRACYT_18',    type: 'laminate' },
-        { id: 'lam_szary_18',       name: 'Szary 18mm',              thickness: 18, color: '#9E9E9E', code: 'LAM_SZARY_18',       type: 'laminate' },
-        { id: 'lam_bialy_25',       name: 'Biały 25mm',              thickness: 25, color: '#F5F5F0', code: 'LAM_BIALY_25',       type: 'laminate' },
-        { id: 'lam_dab_craft_25',   name: 'Dąb Craft 25mm',          thickness: 25, color: '#C4A46C', code: 'LAM_DAB_CRAFT_25',   type: 'laminate' },
-        { id: 'hdf_bialy_3',        name: 'HDF Biały 3mm',           thickness: 3,  color: '#EFEFEF', code: 'HDF_BIALY_3',        type: 'hdf'      },
-        { id: 'hdf_czarny_3',       name: 'HDF Czarny 3mm',          thickness: 3,  color: '#333333', code: 'HDF_CZARNY_3',       type: 'hdf'      },
-        { id: 'plyta_16',           name: 'Płyta wiórowa 16mm',      thickness: 16, color: '#DEB887', code: 'PLYTA_16',           type: 'particle' },
+        { id: 'lam_bialy_18',        name: 'EGGER W960 SM Biały klasyczny',   thickness: 18, color: '#F5F5F0', code: 'LAM_BIALY_18',      type: 'laminate' },
+        { id: 'lam_dab_craft_18',    name: 'EGGER H3154 ST36 Dąb Charleston', thickness: 18, color: '#8b4d32', code: 'LAM_DAB_CRAFT_18',  type: 'laminate', grain: true },
+        { id: 'lam_dab_sonoma_18',   name: 'EGGER H3395 ST12 Dąb Corbridge',  thickness: 18, color: '#D4B98A', code: 'LAM_DAB_SONOMA_18', type: 'laminate', grain: true },
+        { id: 'lam_czarny_18',       name: 'Czarny 18mm',                     thickness: 18, color: '#2D2D2D', code: 'LAM_CZARNY_18',     type: 'laminate' },
+        { id: 'hdf_bialy_3',         name: 'HDF Biały 3mm',                   thickness: 3,  color: '#EFEFEF', code: 'HDF_BIALY_3',       type: 'hdf'      },
+        { id: 'hdf_czarny_3',        name: 'HDF Czarny 3mm',                  thickness: 3,  color: '#333333', code: 'HDF_CZARNY_3',      type: 'hdf'      },
+        { id: 'mat_mrthddp6kmy3vrb4', name: 'Jodla zielona 18mm',             thickness: 18, color: '#007031', code: 'GREEN',             type: 'laminate' },
     ];
 
     const EDGE_BANDS = [
-        { id: 'edge_bialy_04',      name: 'Biały 0.4mm',      thickness: 0.4, color: '#F5F5F0', code: 'EDGE_BIALY_04'      },
-        { id: 'edge_bialy_2',       name: 'Biały 2mm',        thickness: 2,   color: '#F5F5F0', code: 'EDGE_BIALY_2'       },
-        { id: 'edge_dab_craft_04',  name: 'Dąb Craft 0.4mm',  thickness: 0.4, color: '#C4A46C', code: 'EDGE_DAB_CRAFT_04'  },
-        { id: 'edge_dab_craft_2',   name: 'Dąb Craft 2mm',    thickness: 2,   color: '#C4A46C', code: 'EDGE_DAB_CRAFT_2'   },
-        { id: 'edge_dab_sonoma_2',  name: 'Dąb Sonoma 2mm',   thickness: 2,   color: '#D4B98A', code: 'EDGE_DAB_SONOMA_2'  },
-        { id: 'edge_orzech_2',      name: 'Orzech 2mm',       thickness: 2,   color: '#6B4226', code: 'EDGE_ORZECH_2'      },
-        { id: 'edge_czarny_04',     name: 'Czarny 0.4mm',     thickness: 0.4, color: '#2D2D2D', code: 'EDGE_CZARNY_04'     },
-        { id: 'edge_czarny_2',      name: 'Czarny 2mm',       thickness: 2,   color: '#2D2D2D', code: 'EDGE_CZARNY_2'      },
-        { id: 'edge_antracyt_2',    name: 'Antracyt 2mm',     thickness: 2,   color: '#4A4A4A', code: 'EDGE_ANTRACYT_2'    },
-        { id: 'edge_szary_2',       name: 'Szary 2mm',        thickness: 2,   color: '#9E9E9E', code: 'EDGE_SZARY_2'       },
-        { id: 'none',               name: 'Brak',             thickness: 0,   color: 'transparent', code: 'NONE'           },
+        { id: 'edge_bialy_04',        name: 'Biały 0.mmm',          thickness: 0.8, color: '#F5F5F0', code: 'BIALY_08' },
+        { id: 'edge_mwrpovz6eipkw5fb', name: 'Dąb Charleston 0.8mm', thickness: 0.8, color: '#8b4d32', code: 'NEW_EDGE' },
+        { id: 'edge_mwrpqd2tvxl9afgi', name: 'Dąb Corbridge 0.8',    thickness: 0.8, color: '#d4b98a', code: 'NEW_EDGE' },
+        { id: 'none',                 name: 'Brak',                 thickness: 0,   color: 'transparent', code: 'NONE' },   // must stay last
     ];
+
+    // Ids of the defaults above, captured before the lists can be edited at runtime.
+    // A project file stores only materials that are NOT in these sets.
+    const BUILTIN_MATERIAL_IDS = new Set(MATERIALS.map(m => m.id));
+    const BUILTIN_EDGE_BAND_IDS = new Set(EDGE_BANDS.map(e => e.id));
+    // Built-in wood decors. A materials file saved before the `grain` field existed has no
+    // flag at all, so for those ids the answer comes from here (Store.materialHasGrain).
+    const BUILTIN_GRAIN_IDS = new Set(MATERIALS.filter(m => m.grain).map(m => m.id));
 
     const BRACKET_TYPES = [
         { id: 'shelf_pin',    name: 'Kołek półkowy',     icon: 'fa-circle',       size: { w: 5, h: 5, d: 15 } },
@@ -87,11 +89,27 @@ window.FP = window.FP || {};
     }
 
     // ─── Notify listeners ───
-    function notify(changeType) {
+    // `meta` carries extra facts about the change, e.g. { stageStarted: true }.
+    function notify(changeType, meta) {
         if (_batchUpdate) return;
         _listeners.forEach(fn => {
-            try { fn(_state, changeType); } catch(e) { console.error('Store listener error:', e); }
+            try { fn(_state, changeType, meta); } catch(e) { console.error('Store listener error:', e); }
         });
+    }
+
+    // ─── Furniture definition stage ───
+    // 'params' = elements are generated from furniture parameters,
+    // 'manual' = elements were hand-tuned and parameters are frozen until a reset.
+    // Returns true when this call moved the furniture into the manual stage.
+    function markManual(furniture) {
+        if (!furniture || furniture.stage === 'manual') return false;
+        furniture.stage = 'manual';
+        return true;
+    }
+
+    // Regeneration keeps hand-edited edges, so edge-only updates don't end the params stage.
+    function isRegenSafe(updates) {
+        return Object.keys(updates).every(k => k === 'edges');
     }
 
     // ─── Public API ───
@@ -102,7 +120,30 @@ window.FP = window.FP || {};
         getEdgeBands()       { return EDGE_BANDS; },
         getBracketTypes()    { return BRACKET_TYPES; },
         getMaterial(id)      { return MATERIALS.find(m => m.id === id); },
+        // Does the board have a wood grain whose direction matters when cutting?
+        materialHasGrain(mat) {
+            if (!mat) return false;
+            return mat.grain !== undefined ? !!mat.grain : BUILTIN_GRAIN_IDS.has(mat.id);
+        },
         getEdgeBand(id)      { return EDGE_BANDS.find(e => e.id === id); },
+
+        // The band used when nothing else is chosen — the first real one on the list
+        defaultEdgeBand()    { return EDGE_BANDS.find(e => e.id !== 'none' && e.thickness > 0) || null; },
+        defaultEdgeBandId()  { const band = Store.defaultEdgeBand(); return band ? band.id : 'none'; },
+
+        // The band actually on an element edge ({ has, bandId }); null = edge not banded.
+        // An edge pointing at a band that was removed from the list gets the default band, so
+        // the 3D view, the cut size in the panel and the cutting list always agree.
+        resolveEdgeBand(edge) {
+            if (!edge || !edge.has || !edge.bandId || edge.bandId === 'none') return null;
+            return Store.getEdgeBand(edge.bandId) || Store.defaultEdgeBand();
+        },
+
+        // Band id to put on a newly banded edge of this furniture
+        edgeBandIdFor(furniture) {
+            const band = Store.resolveEdgeBand({ has: true, bandId: furniture && furniture.edgeBandId });
+            return band ? band.id : Store.defaultEdgeBandId();
+        },
 
         getActiveFurniture() {
             return _state.furniture.find(f => f.id === _state.activeFurnitureId) || null;
@@ -146,6 +187,7 @@ window.FP = window.FP || {};
             furniture.id = furniture.id || uid();
             furniture.createdAt = new Date().toISOString();
             furniture.version = 1;
+            furniture.stage = furniture.stage || 'params';
             _state.furniture.push(furniture);
             _state.activeFurnitureId = furniture.id;
             _state.selectedElementId = null;
@@ -215,7 +257,8 @@ window.FP = window.FP || {};
             const el = f.elements.find(e => e.id === elementId);
             if (!el) return;
             Object.assign(el, updates);
-            notify('element-update');
+            const stageStarted = !isRegenSafe(updates) && markManual(f);
+            notify('element-update', { stageStarted });
         },
 
         addElement(furnitureId, element) {
@@ -225,7 +268,7 @@ window.FP = window.FP || {};
             element.id = element.id || uid();
             f.elements.push(element);
             _state.selectedElementId = element.id;
-            notify('element-add');
+            notify('element-add', { stageStarted: markManual(f) });
         },
 
         removeElement(furnitureId, elementId) {
@@ -235,7 +278,41 @@ window.FP = window.FP || {};
             const el = f.elements.find(e => e.id === elementId);
             if (el) el.deleted = true;
             if (_state.selectedElementId === elementId) _state.selectedElementId = null;
-            notify('element-remove');
+            notify('element-remove', { stageStarted: markManual(f) });
+        },
+
+        // Several element changes as ONE undo step and ONE notification.
+        //   updates: [{ id, changes }]      patch elements in place
+        //   replace: [{ id, with: [els] }]  swap one element for others, keeping list order
+        //   remove:  [id]                   drop elements entirely
+        //   add:     [el]                   append new elements
+        //   select:  id | null              selection afterwards (default: keep if it still exists)
+        commitElements(furnitureId, ops = {}) {
+            const f = Store.getFurniture(furnitureId);
+            if (!f) return;
+            snapshot();
+            (ops.updates || []).forEach(u => {
+                const el = f.elements.find(e => e.id === u.id);
+                if (el) Object.assign(el, u.changes);
+            });
+            (ops.replace || []).forEach(r => {
+                const i = f.elements.findIndex(e => e.id === r.id);
+                if (i !== -1) f.elements.splice(i, 1, ...r.with);
+            });
+            (ops.remove || []).forEach(id => {
+                const i = f.elements.findIndex(e => e.id === id);
+                if (i !== -1) f.elements.splice(i, 1);
+            });
+            (ops.add || []).forEach(el => {
+                el.id = el.id || uid();
+                f.elements.push(el);
+            });
+            if (ops.select !== undefined) {
+                _state.selectedElementId = ops.select;
+            } else if (!f.elements.some(e => e.id === _state.selectedElementId && !e.deleted)) {
+                _state.selectedElementId = null;
+            }
+            notify('element-update', { stageStarted: markManual(f) });
         },
 
         toggleElementVisibility(furnitureId, elementId) {
@@ -307,16 +384,10 @@ window.FP = window.FP || {};
 
         // ─── Import / Export project ───
         exportProject() {
-            // Filter out built-in materials/edge bands to avoid bloating JSON;
-            // save only custom ones (added by user) plus needed references.
-            const builtinMatIds = new Set(['lam_bialy_18','lam_dab_craft_18','lam_dab_sonoma_18','lam_orzech_18',
-                'lam_czarny_18','lam_antracyt_18','lam_szary_18','lam_bialy_25','lam_dab_craft_25',
-                'hdf_bialy_3','hdf_czarny_3','plyta_16']);
-            const builtinEdgeIds = new Set(['edge_bialy_04','edge_bialy_2','edge_dab_craft_04','edge_dab_craft_2',
-                'edge_dab_sonoma_2','edge_orzech_2','edge_czarny_04','edge_czarny_2','edge_antracyt_2',
-                'edge_szary_2','none']);
-            const customMaterials = MATERIALS.filter(m => !builtinMatIds.has(m.id));
-            const customEdgeBands = EDGE_BANDS.filter(e => !builtinEdgeIds.has(e.id));
+            // Built-in materials/edge bands are not written to the file — only the ones
+            // the user added on top of the defaults.
+            const customMaterials = MATERIALS.filter(m => !BUILTIN_MATERIAL_IDS.has(m.id));
+            const customEdgeBands = EDGE_BANDS.filter(e => !BUILTIN_EDGE_BAND_IDS.has(e.id));
             return JSON.stringify({
                 version: '2.0',
                 exportedAt: new Date().toISOString(),
@@ -401,6 +472,7 @@ window.FP = window.FP || {};
                 color: m.color || '#CCCCCC',
                 code: m.code || ('MAT_' + uid().toUpperCase()),
                 type: m.type || 'laminate',
+                grain: !!m.grain,
             };
             MATERIALS.push(entry);
             return id;

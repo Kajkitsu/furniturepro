@@ -12,7 +12,7 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 
 ### Projektowanie mebli
 - ✅ **Wiele mebli jednocześnie** — karty jak w przeglądarce, przełączanie bez utraty zmian
-- ✅ **4 typy mebli**: szafka z półkami, półka naścienna, komoda z szufladami, pojedyncza płyta
+- ✅ **6 typów mebli**: szafka z półkami, szafka z regałem (szafka na otwartym regale), szafka nocna (wnęka nad szufladą), półka naścienna, komoda z szufladami, pojedyncza płyta
 - ✅ **Duplikowanie mebla** jednym kliknięciem
 - ✅ **Blokowanie mebla** przed przypadkową edycją
 - ✅ **Grupowanie w projekty** z nazwą projektu i pomieszczenia
@@ -23,6 +23,45 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 - ✅ Konfigurowalna liczba półek i sekcji
 - ✅ Opcjonalne plecy (HDF 3mm lub płyta 18mm)
 - ✅ Opcjonalna maskownica dolna z konfiguracją wysokości
+- ✅ Plecy HDF mniejsze od obrysu korpusu (domyślnie 2 mm z każdej krawędzi, parametr)
+- ✅ Półki w szafce z drzwiami domyślnie cofnięte 10 mm od czoła korpusu
+- ✅ Stały odstęp 1 mm między tyłem drzwi a czołem korpusu (odbojniki)
+- ✅ Opcjonalne maskownice boczne (lewa / prawa / obie) w szafce, regale i komodzie — na pełną głębokość, korpus mieści się między nimi
+
+### Szafka: przegroda pionowa i drzwi asymetryczne
+- ✅ **Przegroda pionowa** (brak / na środku / w podanym miejscu) dzieli wnętrze na lewą i prawą komorę; stoi między dołem a górą korpusu, od czoła do pleców
+- ✅ Półki osobno dla każdej komory (liczba dla lewej i dla prawej)
+- ✅ **Drzwi asymetryczne**: przy dwóch drzwiach można podać szerokość lewych, prawe dostają resztę; bez podanej szerokości drzwi są równe, a przy przegrodzie schodzą się w jej osi
+- ✅ Działa także w „Szafce z regałem"
+
+### Szafka z regałem
+- ✅ Dwa korpusy jeden na drugim, opakowane razem w maskownice boczne i dolną: zwykła szafka z drzwiami stoi na otwartym regale na elementy ozdobne
+- ✅ **Regał** ma własne boki, dół, górę i plecy z płyty w kolorze mebla; jest na pełną głębokość i **równo z licem maskownic**
+- ✅ **Szafka** to kompletny korpus (boki, dół, góra, półki, plecy HDF / płyta / brak), cofnięty 19 mm za lico pod drzwi; drzwi zakrywają tylko szafkę
+- ✅ Parametry: wysokość całego mebla i wysokość regału w świetle; wysokość korpusu szafki wynika z różnicy i jest pokazana w formularzu i panelu
+- ✅ Stałe w tym typie (pokazane, ale wyszarzone): maskownice boczne „Obie”, maskownica dolna, drzwi; maskownica górna, półki, liczba drzwi i luzy do wyboru
+- ✅ Walidacja: regał niższy niż 50 mm w świetle albo zostawiający na wnętrze szafki mniej niż 150 mm
+
+### Szafka nocna
+- ✅ Otwarta wnęka u góry, pod nią jedna szuflada; między nimi stały wieniec środkowy
+- ✅ Czoło szuflady **wpuszczane**: siedzi między bokami, nad dołem korpusu i pod wieńcem środkowym, równo z licem — wnęka i czoło leżą w jednej płaszczyźnie (fugi 2 mm dookoła, do ustawienia)
+- ✅ Parametry: wysokość czoła szuflady i luz na prowadnicę; wysokość wnęki wynika z reszty. Skrzynka i prowadnica dobierane jak w komodzie
+- ✅ Plecy domyślnie z płyty w kolorze mebla (wnęka jest otwarta), do zmiany na HDF lub brak; opcjonalne półki we wnęce, cokół i maskownice
+- ✅ Walidacja: szafka za płytka na prowadnicę, za wąska na szufladę, czoło za wysokie (wnęka poniżej 50 mm) lub za niskie
+
+### Komoda z szufladami
+- ✅ Korpus jak w szafce (plecy, cokół, maskownice), czoła **nakładane** z tymi samymi fugami co drzwi (2 mm od krawędzi, 3 mm między czołami, 1 mm od czoła korpusu)
+- ✅ Równy podział wysokości na czoła — parametrem jest liczba szuflad
+- ✅ Prowadnice **kulkowe boczne**: luz na stronę jako parametr (domyślnie 13 mm), długość dobierana automatycznie z szeregu 250–600 mm tak, by za skrzynką zostało min. 10 mm
+- ✅ Skrzynka 4-ściankowa (boki, przód, tył) z czołem przykręcanym, dno z płyty między ściankami; jedna wysokość skrzynki dla wszystkich szuflad (pełne cm, 15 mm luzu pod i 20 mm nad)
+- ✅ Panel pokazuje wymiar czoła, skrzynki i dobrane prowadnice; długość prowadnicy trafia do notatki boków szuflad na liście formatek
+- ✅ Walidacja: komoda za płytka na prowadnice, za wąska, za dużo szuflad, zbyt niska skrzynka
+- ✅ Prowadnice są rysowane w 3D w dobranej długości (trzy człony teleskopowe w szczelinie między skrzynką a bokiem korpusu); to okucia, nie formatki — nie trafiają na listę cięcia
+- ✅ Przycisk „Otwórz drzwi i szuflady” wysuwa szuflady schodkowo: dolna na pełny wysuw prowadnicy (= jej długość), górna na 40 %
+
+### Wymiary cięcia
+- ✅ Panel elementu zawsze pokazuje wymiar cięcia (płyta bez obrzeży) razem z rachunkiem, np. `Szerokość 528 − 0.8 (przód) = 527.2`
+- ✅ Obrzeże skraca ten wymiar formatki, na którego końcu leży — także dla elementów pionowych (boki korpusu, boki szuflad, maskownice boczne), gdzie obrzeże przednie skraca głębokość, a nie wysokość
 - ✅ Odsunięcie elementów od tyłu mebla
 - ✅ Automatyczne numerowanie elementów
 
@@ -56,6 +95,24 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 - ✅ Krawędzie elementów w widoku 3D
 - ✅ Kolory płyt widoczne na elementach
 
+### Edycja w widoku 3D
+- ✅ **Menu kontekstowe** — prawy klik na elemencie (także na liście elementów) lub w tło; przeciągnięcie prawym przyciskiem nadal przesuwa kamerę
+- ✅ **Przesuń (M)** — strzałki osi X/Y/Z ciągnięte myszą, skok 1 mm (Shift = 10 mm)
+- ✅ **Zmień rozmiar (S)** — uchwyty na krawędziach; wymiar przyciąga do pełnych centymetrów (Shift = 1 mm), przeciwna strona stoi w miejscu (Ctrl = symetrycznie)
+- ✅ **Kolizje na czerwono** — elementy, które na siebie nachodzą, są malowane na czerwono, także na żywo w trakcie przeciągania; sprawdzane są też drzwi i przegrody
+- ✅ Ostrzeżenie, gdy element wystaje poza obrys mebla (np. za długie drzwi, które nie mają się z czym zderzyć)
+- ✅ **Krawędzie bez obrzeża** pokazują przekrój płyty wiórowej w rzeczywistej skali, więc od razu widać, co nie jest oklejone
+- ✅ **Podziel płytę (C)** — płaszczyzna cięcia, pozycja, szczelina, opcjonalne oklejenie krawędzi cięcia; podział jest widoczny jako szew, a w widoku rozstrzelonym części się rozsuwają
+- ✅ **Połącz części** — odwrotność podziału
+- ✅ **Miara (U)** — dwa kliknięcia w narożnik, krawędź lub płaszczyznę; kursor przyciąga do narożników i krawędzi, wynik co do milimetra z rozbiciem na X / Y / Z. Dwie równoległe krawędzie dają odległość między krawędziami, krawędź i płaszczyzna — odległość prostopadłą
+- ✅ Panel narzędzia pokazuje każdą wartość **przed i po** (`było → jest`, Δ) i pozwala wpisać ją ręcznie
+- ✅ Duplikowanie elementu, „Dodaj półkę na tej wysokości”, szybka zmiana obrzeży i materiału
+
+### Dwa etapy definicji mebla
+- ✅ **Etap 1 — Parametry**: zmiana parametru mebla przebudowuje wszystkie elementy
+- ✅ **Etap 2 — Dostrajanie**: zaczyna się przy pierwszej ręcznej zmianie elementu (albo przyciskiem); parametry mebla są wtedy zablokowane, żeby przebudowa nie skasowała ręcznych zmian
+- ✅ **Reset do parametrów** — odbudowuje mebel z parametrów i wraca do etapu 1 (da się cofnąć przez Ctrl+Z)
+
 ### Lista formatek
 - ✅ Generowanie listy dla jednego mebla lub wszystkich
 - ✅ Agregacja identycznych elementów
@@ -64,6 +121,14 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 - ✅ Podsumowanie materiałów (powierzchnia płyt w m²)
 - ✅ Podsumowanie obrzeży (długość w metrach)
 - ✅ Szacowanie kosztu materiału
+
+### Słoje a szerokość arkusza (rozkrój meble.pl)
+- ✅ Płyta ma pole **Słoje** (Materiały → Płyty) — zaznaczone dla dekorów drewnianych (domyślnie Dąb Charleston i Dąb Corbridge)
+- ✅ Formatka z takiej płyty może mieć najwyżej **2000 mm w poprzek słojów** — inaczej meble.pl odrzuca import
+- ✅ Gdy szerokość formatki przekracza 2000 mm, lista formatek i plik rozkroju **zamieniają długość z szerokością** (razem z wymiarami cięcia i kolumnami oklejania), więc słoje biegną wzdłuż dłuższego boku
+- ✅ Opcja przy formatce „Zamiana dł./szer.": Auto (powyżej 2000 mm) / Zawsze zamieniaj / Nie zamieniaj
+- ✅ Widok „Formatki": żółte ostrzeżenie i oznaczone wiersze dla zamienionych formatek, czerwone dla tych, których nie da się wyciąć (ponad 2000 mm w poprzek słojów mimo ustawień)
+- ✅ Płyty bez słojów i formatki z usłojeniem „N" eksportują się jak dotąd
 
 ### Eksport CSV PRO100
 - ✅ Format zgodny z PRO100 (separator `;`)
@@ -107,9 +172,13 @@ FurniturePro/
 ├── js/
 │   ├── store.js              # State management z undo/redo
 │   ├── models.js             # Modele danych, generatory brył, walidacja
+│   ├── element-ops.js        # Operacje na elementach: rozmiar, podział, łączenie, duplikat
 │   ├── viewport.js           # Silnik 3D (Three.js + OrbitControls)
+│   ├── measure.js            # Narzędzie „Miara”: odległości między narożnikami, krawędziami i płaszczyznami
+│   ├── gizmo.js              # Narzędzia 3D: przesuń / rozmiar / podziel + panel wartości
 │   ├── export.js             # System formatek, CSV PRO100, podsumowania
 │   ├── ui.js                 # Renderowanie paneli UI
+│   ├── contextmenu.js        # Menu kontekstowe elementu i tła
 │   └── app.js                # Main entry point, binding, inicjalizacja
 ├── example_export.csv         # Przykładowy eksport CSV PRO100
 └── README.md                  # Dokumentacja
@@ -156,7 +225,9 @@ FurniturePro/
 |-----|------|-----------|
 | `cabinet` | Szafka z półkami | `Models.generateCabinet()` |
 | `shelf` | Półka naścienna | `Models.generateShelf()` |
+| `niche_cabinet` | Szafka z regałem | `Models.generateNicheCabinet()` |
 | `drawer_unit` | Komoda z szufladami | `Models.generateDrawerUnit()` |
+| `nightstand` | Szafka nocna | `Models.generateNightstand()` |
 | `panel` | Pojedyncza płyta | `Models.generatePanel()` |
 
 ---
@@ -179,7 +250,12 @@ FurniturePro/
 | `Ctrl+S` | Zapisz projekt JSON |
 | `Ctrl+N` | Nowy mebel |
 | `Delete` | Usuń zaznaczony element |
-| `Escape` | Odznacz / zamknij modal |
+| `Escape` | Zamknij menu / przerwij przeciąganie / wyłącz narzędzie / odznacz |
+| `M` | Narzędzie: przesuń element |
+| `S` | Narzędzie: zmień rozmiar elementu |
+| `C` | Narzędzie: podziel płytę (`Enter` wykonuje cięcie) |
+| `U` | Narzędzie: miara |
+| `Prawy klik` | Menu kontekstowe elementu lub tła |
 | `F` | Dopasuj widok kamery |
 | `Podwójne kliknięcie` | Dopasuj widok |
 
@@ -213,26 +289,28 @@ Kod materiału; Usłojenie; Info 1; Info 2
 ## 🔧 Predefiniowane materiały
 
 ### Płyty
-| Nazwa | Grubość | Kod | Cena/m² |
-|-------|---------|-----|---------|
-| Biały 18mm | 18 | LAM_BIALY_18 | 45 zł |
-| Dąb Craft 18mm | 18 | LAM_DAB_CRAFT_18 | 58 zł |
-| Dąb Sonoma 18mm | 18 | LAM_DAB_SONOMA_18 | 55 zł |
-| Orzech 18mm | 18 | LAM_ORZECH_18 | 62 zł |
-| Czarny 18mm | 18 | LAM_CZARNY_18 | 52 zł |
-| Antracyt 18mm | 18 | LAM_ANTRACYT_18 | 52 zł |
-| Szary 18mm | 18 | LAM_SZARY_18 | 48 zł |
-| HDF Biały 3mm | 3 | HDF_BIALY_3 | 12 zł |
-| HDF Czarny 3mm | 3 | HDF_CZARNY_3 | 14 zł |
+| Nazwa | Grubość | Kod |
+|-------|---------|-----|
+| EGGER W960 SM Biały klasyczny | 18 | LAM_BIALY_18 |
+| EGGER H3154 ST36 Dąb Charleston (słoje) | 18 | LAM_DAB_CRAFT_18 |
+| EGGER H3395 ST12 Dąb Corbridge (słoje) | 18 | LAM_DAB_SONOMA_18 |
+| Czarny 18mm | 18 | LAM_CZARNY_18 |
+| HDF Biały 3mm | 3 | HDF_BIALY_3 |
+| HDF Czarny 3mm | 3 | HDF_CZARNY_3 |
+| Jodla zielona 18mm | 18 | GREEN |
 
 ### Obrzeża
-| Nazwa | Grubość | Kod | Cena/m |
-|-------|---------|-----|--------|
-| Biały 0.4mm | 0.4 | EDGE_BIALY_04 | 1.20 zł |
-| Biały 2mm | 2 | EDGE_BIALY_2 | 3.50 zł |
-| Dąb Craft 0.4mm | 0.4 | EDGE_DAB_CRAFT_04 | 1.50 zł |
-| Dąb Craft 2mm | 2 | EDGE_DAB_CRAFT_2 | 4.00 zł |
-| Czarny 2mm | 2 | EDGE_CZARNY_2 | 3.80 zł |
+| Nazwa | Grubość | Kod |
+|-------|---------|-----|
+| Biały 0.mmm | 0.8 | BIALY_08 |
+| Dąb Charleston 0.8mm | 0.8 | NEW_EDGE |
+| Dąb Corbridge 0.8 | 0.8 | NEW_EDGE |
+
+Obrzeża są rozróżniane po identyfikatorze, nie po kodzie, więc dwa obrzeża z tym samym kodem mają osobne wiersze na liście formatek i w podsumowaniu.
+
+Pierwsze obrzeże z listy jest domyślne. Krawędź wskazująca na obrzeże usunięte z listy jest rysowana i liczona jak obrzeże domyślne — tak samo w widoku 3D, w panelu elementu i na liście formatek.
+
+Listy domyślne są w `js/store.js` (`MATERIALS`, `EDGE_BANDS`).
 
 ---
 

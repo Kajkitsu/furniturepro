@@ -5,7 +5,7 @@
 (function(FP) {
     'use strict';
 
-    const { Store, Models, Viewport, Export, UI, MATERIALS, EDGE_BANDS } = FP;
+    const { Store, Models, Viewport, Gizmo, ContextMenu, Export, UI, MATERIALS, EDGE_BANDS } = FP;
 
     // ═══════════════════════════════════════════════════════
     // INITIALIZATION
@@ -13,12 +13,14 @@
     document.addEventListener('DOMContentLoaded', () => {
         console.log('FurniturePro v2.0 — initializing...');
 
-        // 1. Init 3D viewport
+        // 1. Init 3D viewport, its tools (gizmo) and the context menu
         Viewport.init();
+        Gizmo.init();
+        ContextMenu.init();
 
         // 2. Subscribe store -> UI refresh
-        Store.subscribe((state, changeType) => {
-            UI.refreshAll(changeType);
+        Store.subscribe((state, changeType, meta) => {
+            UI.refreshAll(changeType, meta);
         });
 
         // 3. Populate form dropdowns
@@ -75,7 +77,7 @@
         const edgeSel = document.getElementById('nf-edge-band');
         if (edgeSel) {
             edgeSel.innerHTML = EDGE_BANDS.filter(e => e.id !== 'none').map(e =>
-                `<option value="${e.id}" ${e.id === 'edge_bialy_2' ? 'selected' : ''}>${e.name} — ${e.code}</option>`
+                `<option value="${e.id}" ${e.id === Store.defaultEdgeBandId() ? 'selected' : ''}>${e.name} — ${e.code}</option>`
             ).join('');
         }
     }
@@ -167,6 +169,12 @@
         document.getElementById('btn-add-cabinet')?.addEventListener('click', () => {
             openNewFurnitureModal('cabinet');
         });
+        document.getElementById('btn-add-nightstand')?.addEventListener('click', () => {
+            openNewFurnitureModal('nightstand');
+        });
+        document.getElementById('btn-add-niche')?.addEventListener('click', () => {
+            openNewFurnitureModal('niche_cabinet');
+        });
         document.getElementById('btn-add-shelf')?.addEventListener('click', () => {
             openNewFurnitureModal('shelf');
         });
@@ -233,6 +241,11 @@
         document.getElementById('btn-fit-view')?.addEventListener('click', () => {
             Viewport.fitView();
         });
+
+        // 3D tools: move / resize / split (clicking the active tool turns it off)
+        document.querySelectorAll('[data-tool]').forEach(btn => {
+            btn.addEventListener('click', () => Gizmo.toggleTool(btn.dataset.tool));
+        });
     }
 
     // ═══════════════════════════════════════════════════════
@@ -257,6 +270,12 @@
         // Type change in new furniture form
         document.getElementById('nf-type')?.addEventListener('change', updateFormVisibility);
 
+        document.getElementById('nf-depth')?.addEventListener('input', updateCabinetCarcassDepth);
+        document.getElementById('nf-material')?.addEventListener('change', updateCabinetCarcassDepth);
+        document.getElementById('nf-back-material')?.addEventListener('change', updateBackInsetVisibility);
+        ['nf-height', 'nf-niche-height'].forEach(id => document.getElementById(id)?.addEventListener('input', updateNicheCabinetHeight));
+        ['nf-material', 'nf-top-option'].forEach(id => document.getElementById(id)?.addEventListener('change', updateNicheCabinetHeight));
+
         // Baseboard type change — show/hide height field
         document.getElementById('nf-baseboard-type')?.addEventListener('change', () => {
             const val = document.getElementById('nf-baseboard-type')?.value;
@@ -269,6 +288,8 @@
             const doorCount = parseInt(document.getElementById('nf-door-count')?.value) || 1;
             const betweenRow = document.getElementById('nf-door-between-row');
             if (betweenRow) betweenRow.style.display = doorCount >= 2 ? '' : 'none';
+            const leftGroup = document.getElementById('nf-door-left-group');   // asymmetric doors need two of them
+            if (leftGroup) leftGroup.style.display = doorCount >= 2 ? '' : 'none';
         });
 
         // Create furniture button
@@ -314,11 +335,25 @@
                 }
             }
             if (e.key === 'Escape') {
-                Store.selectElement(null);
-                document.querySelectorAll('.modal-overlay').forEach(m => m.style.display = 'none');
+                // Innermost thing first: menu, running drag, active tool, then selection/modals
+                if (ContextMenu.isOpen()) {
+                    ContextMenu.close();
+                } else if (Gizmo.isDragging()) {
+                    Gizmo.cancelDrag();
+                } else if (Gizmo.getTool() !== 'select') {
+                    Gizmo.setTool('select');
+                } else {
+                    Store.selectElement(null);
+                    document.querySelectorAll('.modal-overlay').forEach(m => m.style.display = 'none');
+                }
             }
             if (e.key === 'f' || e.key === 'F') {
                 Viewport.fitView();
+            }
+            // 3D tools, same keys as Bambu Studio: Move / Scale / Cut / measUre
+            if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+                const toolKey = { m: 'move', s: 'resize', c: 'split', u: 'measure' }[e.key.toLowerCase()];
+                if (toolKey) Gizmo.toggleTool(toolKey);
             }
         });
     }
@@ -354,22 +389,62 @@
         const drawerOpts = document.getElementById('nf-drawer-opts');
         const depthEl = document.getElementById('nf-depth');
         const depthGroup = depthEl?.closest('.form-group');
+        const carcassDepthGroup = document.getElementById('nf-carcass-depth-group');
         const baseboardTypeEl = document.getElementById('nf-baseboard-type');
         const baseboardHGroup = document.getElementById('nf-baseboard-h-group');
 
-        if (cabinetOpts) cabinetOpts.style.display = (type === 'cabinet' || type === 'shelf') ? 'block' : 'none';
-        if (drawerOpts) drawerOpts.style.display = type === 'drawer_unit' ? 'block' : 'none';
+        const isDrawerUnit = type === 'drawer_unit';
+        const isCabinet = Models.isCabinetType(type);           // plain cabinet or cabinet on a niche
+        const isNiche = type === 'niche_cabinet';
+        const isNightstand = type === 'nightstand';             // an open niche over one inset drawer
+        const hasFronts = isCabinet || isDrawerUnit || isNightstand;   // doors or drawer fronts
+        const show = (id, visible, display = '') => {
+            const node = document.getElementById(id);
+            if (node) node.style.display = visible ? display : 'none';
+        };
+
+        // Carcass options (back, cokół, maskownice) apply to every carcass; shelves only where there are any
+        if (cabinetOpts) cabinetOpts.style.display = type === 'panel' ? 'none' : 'block';
+        show('nf-shelves-row', !isDrawerUnit);
+        if (drawerOpts) drawerOpts.style.display = (isDrawerUnit || isNightstand) ? 'block' : 'none';
+        show('nf-drawers-count-group', isDrawerUnit);          // the nightstand always has one drawer…
+        show('nf-drawer-front-h-group', isNightstand);         // …whose front height is given instead
         if (depthGroup) depthGroup.style.display = type === 'panel' ? 'none' : '';
-        // nf-top-bottom-row removed — top/bottom now via selects
-        // Show door options only for cabinet
-        const doorOpts = document.getElementById('nf-door-opts');
-        if (doorOpts) doorOpts.style.display = type === 'cabinet' ? 'block' : 'none';
-        // Reset between-row visibility based on current door count
-        if (type === 'cabinet') {
-            const doorCount = parseInt(document.getElementById('nf-door-count')?.value) || 1;
-            const betweenRow = document.getElementById('nf-door-between-row');
-            if (betweenRow) betweenRow.style.display = doorCount >= 2 ? '' : 'none';
-        }
+        // only overlay fronts take depth away from the carcass; the nightstand's front is inset
+        if (carcassDepthGroup) carcassDepthGroup.style.display = (isCabinet || isDrawerUnit) ? '' : 'none';
+
+        // Front gaps: the same fields serve cabinet doors and drawer fronts
+        show('nf-door-opts', hasFronts, 'block');
+        show('nf-door-count-row', isCabinet);
+        show('nf-divider-group', isCabinet);   // vertical divider: cabinets only
+        const gapsTitle = document.getElementById('nf-door-opts-title');
+        if (gapsTitle) gapsTitle.textContent = isDrawerUnit ? 'Fugi czół szuflad' : (isNightstand ? 'Fugi czoła szuflady' : 'Drzwiczki');
+        const betweenLabel = document.getElementById('nf-door-between-label');
+        if (betweenLabel) betweenLabel.textContent = isDrawerUnit ? 'Luz między czołami (mm)' : 'Luz między drzwiami (mm)';
+        const doorCount = parseInt(document.getElementById('nf-door-count')?.value) || 1;
+        show('nf-door-between-row', isDrawerUnit || (isCabinet && doorCount >= 2));
+        show('nf-door-left-group', isCabinet && doorCount >= 2);
+
+        // "Szafka z regałem": niche fields, and the maskownice that define the type are fixed.
+        // Leaving the type hands those selects back, reset to "Brak".
+        show('nf-niche-opts', isNiche, 'block');
+        const lockSelect = (id, lockedValue) => {
+            const sel = document.getElementById(id);
+            if (!sel) return;
+            if (isNiche) {
+                sel.value = lockedValue;
+                sel.disabled = true;
+                sel.dataset.locked = '1';
+                sel.title = 'Stałe w tym typie mebla';
+            } else if (sel.dataset.locked) {
+                sel.value = 'none';
+                sel.disabled = false;
+                sel.title = '';
+                delete sel.dataset.locked;
+            }
+        };
+        lockSelect('nf-side-option', 'both');
+        lockSelect('nf-baseboard-type', 'maskownica');
         // Show baseboard height only for cokół
         if (baseboardHGroup && baseboardTypeEl) {
             baseboardHGroup.style.display = (baseboardTypeEl.value === 'cokol') ? '' : 'none';
@@ -380,19 +455,67 @@
         const heightEl = document.getElementById('nf-height');
         const nameEl = document.getElementById('nf-name');
 
+        // setback = shelf front behind the carcass front; a cabinet has doors, so its shelves
+        // start 10 mm back, an open shelf unit keeps them flush
         const defaults = {
-            cabinet:     { w: 800, h: 720, d: 560, name: 'Szafka' },
-            shelf:       { w: 800, h: 300, d: 250, name: 'Regał' },
-            drawer_unit: { w: 600, h: 720, d: 500, name: 'Komoda' },
-            panel:       { w: 800, h: 400, d: 18,  name: 'Płyta' },
+            cabinet:     { w: 800, h: 720, d: 560, setback: 10, name: 'Szafka' },
+            niche_cabinet: { w: 800, h: 920, d: 560, setback: 10, name: 'Szafka z regałem' },
+            // open niche → no shelves by default and a back in the furniture colour
+            nightstand:  { w: 450, h: 550, d: 400, setback: 0,  name: 'Szafka nocna', shelves: 0, back: 'plate18' },
+            shelf:       { w: 800, h: 300, d: 250, setback: 0,  name: 'Regał' },
+            drawer_unit: { w: 600, h: 720, d: 500, setback: 0,  name: 'Komoda' },
+            panel:       { w: 800, h: 400, d: 18,  setback: 0,  name: 'Płyta' },
         };
         const d = defaults[type] || defaults.cabinet;
         if (widthEl) widthEl.value = d.w;
         if (heightEl) heightEl.value = d.h;
         if (depthEl) depthEl.value = d.d;
-        if (nameEl && (nameEl.value === 'Szafka' || nameEl.value === 'Regał' || nameEl.value === 'Komoda' || nameEl.value === 'Płyta')) {
+        const setbackEl = document.getElementById('nf-back-offset');
+        if (setbackEl) setbackEl.value = d.setback;
+        const shelvesEl = document.getElementById('nf-shelves');
+        if (shelvesEl) shelvesEl.value = d.shelves ?? 2;
+        const backEl = document.getElementById('nf-back-material');
+        if (backEl) backEl.value = d.back || 'hdf3';
+        updateBackInsetVisibility();
+        if (nameEl && Object.values(defaults).some(def => def.name === nameEl.value)) {
             nameEl.value = d.name;
         }
+
+        updateCabinetCarcassDepth();
+        updateNicheCabinetHeight();
+    }
+
+    // "Szafka z regałem": height of the cabinet carcass = total − bottom maskownica − the
+    // shelf unit below (clear height + its bottom and top panel) − top maskownica if any
+    function updateNicheCabinetHeight() {
+        const out = document.getElementById('nf-niche-cabinet-height');
+        if (!out) return;
+        const T = Store.getMaterial(document.getElementById('nf-material')?.value)?.thickness || 18;
+        const height = parseInt(document.getElementById('nf-height')?.value, 10) || 0;
+        const niche = parseInt(document.getElementById('nf-niche-height')?.value, 10) || 0;
+        const topOffset = document.getElementById('nf-top-option')?.value === 'maskownica' ? T : 0;
+        out.value = Math.max(0, height - topOffset - 3 * T - niche);
+    }
+
+    function updateCabinetCarcassDepth() {
+        const carcassDepthEl = document.getElementById('nf-carcass-depth');
+        const depthEl = document.getElementById('nf-depth');
+        const materialId = document.getElementById('nf-material')?.value;
+        const material = Store.getMaterial(materialId);
+        const totalDepth = parseInt(depthEl?.value, 10) || 0;
+        const doorThickness = material?.thickness || 18;
+
+        if (carcassDepthEl) {
+            // door + the fixed 1 mm it stands off the carcass
+            carcassDepthEl.value = Math.max(0, totalDepth - doorThickness - Models.DOOR_STANDOFF);
+        }
+    }
+
+    // The HDF inset only applies to a nailed-on HDF back
+    function updateBackInsetVisibility() {
+        const group = document.getElementById('nf-back-inset-group');
+        const backMaterial = document.getElementById('nf-back-material')?.value;
+        if (group) group.style.display = backMaterial === 'hdf3' ? '' : 'none';
     }
 
     // ═══════════════════════════════════════════════════════
@@ -409,7 +532,7 @@
         const materialThickness = mat?.thickness || 18;
 
         // ── Resolve edge band (user picks from dropdown) ──
-        const edgeBandId = document.getElementById('nf-edge-band')?.value || 'edge_bialy_2';
+        const edgeBandId = document.getElementById('nf-edge-band')?.value || Store.defaultEdgeBandId();
 
         const params = {
             name:            document.getElementById('nf-name')?.value || 'Mebel',
@@ -423,7 +546,10 @@
             hasBack:         (document.getElementById('nf-back-material')?.value || 'hdf3') !== 'none',
             backMaterial:    (() => { const v = document.getElementById('nf-back-material')?.value || 'hdf3'; return v !== 'none' ? v : 'hdf3'; })(),
             topOption:       document.getElementById('nf-top-option')?.value || 'none',
+            sideOption:      document.getElementById('nf-side-option')?.value || 'none',
             backOffset:      parseInt(document.getElementById('nf-back-offset')?.value) || 0,
+            // 0 is a valid inset (flush back), so only fall back to 2 when the field is empty
+            backInset:       (() => { const v = parseFloat(document.getElementById('nf-back-inset')?.value); return Number.isFinite(v) ? Math.max(0, v) : 2; })(),
             hasBaseboard:    (document.getElementById('nf-baseboard-type')?.value || 'none') !== 'none',
             baseboardType:   document.getElementById('nf-baseboard-type')?.value || 'none',
             baseboardHeight: parseInt(document.getElementById('nf-baseboard-h')?.value) || 100,
@@ -431,6 +557,8 @@
             hasBottom:       true,
             hasDoors:        true,
             doorCount:       parseInt(document.getElementById('nf-door-count')?.value) || 1,
+            doorLeftWidth:   Models.isCabinetType(type) ? (parseFloat(document.getElementById('nf-door-left-width')?.value) || 0) : undefined,
+            divider:         Models.isCabinetType(type) ? (document.getElementById('nf-divider')?.value || 'none') : undefined,
             doorGap: {
                 top:     parseFloat(document.getElementById('nf-door-gap-top')?.value) || 2,
                 bottom:  parseFloat(document.getElementById('nf-door-gap-bottom')?.value) || 2,
@@ -439,7 +567,9 @@
                 between: parseFloat(document.getElementById('nf-door-gap-between')?.value) || 3,
             },
             drawerCount:     parseInt(document.getElementById('nf-drawers-count')?.value) || 3,
-            drawerFrontH:    parseInt(document.getElementById('nf-drawer-front-h')?.value) || 200,
+            slideClearance:  parseFloat(document.getElementById('nf-slide-clearance')?.value) || 13,
+            drawerFrontH:    type === 'nightstand' ? (parseInt(document.getElementById('nf-drawer-front-h')?.value) || 140) : undefined,
+            nicheHeight:     type === 'niche_cabinet' ? (parseInt(document.getElementById('nf-niche-height')?.value) || 200) : undefined,
         };
 
         // Validate
@@ -455,8 +585,10 @@
         let furniture;
         switch (type) {
             case 'cabinet':     furniture = Models.generateCabinet(params); break;
+            case 'niche_cabinet': furniture = Models.generateNicheCabinet(params); break;
             case 'shelf':       furniture = Models.generateShelf(params); break;
             case 'drawer_unit': furniture = Models.generateDrawerUnit(params); break;
+            case 'nightstand':  furniture = Models.generateNightstand(params); break;
             case 'panel':       furniture = Models.generatePanel(params); break;
             default:            furniture = Models.generateCabinet(params);
         }
@@ -521,6 +653,7 @@
                 <span>Grub. (mm)</span>
                 <span>Kod</span>
                 <span>Typ</span>
+                <span title="Dekor drewniany: kierunek słojów ma znaczenie przy rozkroju">Słoje</span>
                 <span></span>
             </div>`;
             const rows = Store.getMaterials().map(m => {
@@ -535,6 +668,9 @@
                         <option value="hdf" ${m.type==='hdf'?'selected':''}>HDF</option>
                         <option value="particle" ${m.type==='particle'?'selected':''}>Wiórowa</option>
                     </select>
+                    <label class="mat-check" title="Dekor drewniany: kierunek słojów ma znaczenie przy rozkroju">
+                        <input type="checkbox" data-field="grain" data-id="${m.id}" ${Store.materialHasGrain(m) ? 'checked' : ''}>
+                    </label>
                     <div class="mat-cell-actions">
                         <button class="mat-btn-del" data-del-mat="${m.id}" title="Usuń"><i class="fas fa-trash"></i></button>
                     </div>
@@ -546,7 +682,8 @@
                 inp.addEventListener('change', () => {
                     const id = inp.dataset.id;
                     const field = inp.dataset.field;
-                    let val = inp.type === 'number' ? parseFloat(inp.value) : inp.value;
+                    let val = inp.type === 'number' ? parseFloat(inp.value)
+                        : inp.type === 'checkbox' ? inp.checked : inp.value;
                     Store.updateMaterial(id, { [field]: val });
                     // Update swatch background for color input
                     if (field === 'color') {

@@ -5,7 +5,7 @@
 (function(FP) {
     'use strict';
 
-    const { Store, Models, Export, MATERIALS, EDGE_BANDS } = FP;
+    const { Store, Models, Ops, Export, MATERIALS, EDGE_BANDS } = FP;
 
     // ─── Notification system ───
     function notify(message, type = 'info') {
@@ -78,7 +78,7 @@
             const mat = Store.getMaterial(f.materialId);
             const active = f.id === state.activeFurnitureId ? 'active' : '';
             const locked = f.locked ? 'locked' : '';
-            const typeLabel = { cabinet: 'Szafka', shelf: 'Regał', drawer_unit: 'Komoda', panel: 'Płyta' }[f.type] || f.type;
+            const typeLabel = { cabinet: 'Szafka', niche_cabinet: 'Szafka z regałem', nightstand: 'Szafka nocna', shelf: 'Regał', drawer_unit: 'Komoda', panel: 'Płyta' }[f.type] || f.type;
             const validation = Models.validateFurniture(f);
             const hasBadge = validation.errors.length > 0 || validation.warnings.length > 0;
             const badgeColor = validation.errors.length > 0 ? '#ef4444' : '#f59e0b';
@@ -154,15 +154,35 @@
 
     // ─── Furniture Properties ───
     function renderFurnitureProperties(body, headerActions, furniture) {
+        // Stage 1 (params): parameters regenerate the elements.
+        // Stage 2 (manual): elements were hand-tuned, parameters are frozen until a reset.
+        const isManual = furniture.stage === 'manual';
+
         if (headerActions) {
-            headerActions.innerHTML = `<button class="btn-sm btn-ghost" id="btn-regen" title="Przebuduj mebel"><i class="fas fa-sync"></i></button>`;
+            headerActions.innerHTML = isManual
+                ? ''
+                : `<button class="btn-sm btn-ghost" id="btn-regen" title="Przebuduj mebel"><i class="fas fa-sync"></i></button>`;
         }
 
-        const typeLabel = { cabinet: 'Szafka z półkami', shelf: 'Regał', drawer_unit: 'Komoda z szufladami', panel: 'Pojedyncza płyta' }[furniture.type] || furniture.type;
+        const typeLabel = { cabinet: 'Szafka z półkami', niche_cabinet: 'Szafka z regałem', nightstand: 'Szafka nocna', shelf: 'Regał', drawer_unit: 'Komoda z szufladami', panel: 'Pojedyncza płyta' }[furniture.type] || furniture.type;
         const mat = Store.getMaterial(furniture.materialId);
         const validation = Models.validateFurniture(furniture);
 
         let html = '';
+
+        // ── Definition stage ──
+        html += `<div class="stage-bar ${isManual ? 'manual' : ''}">
+            <div class="stage-steps">
+                <span class="stage-step ${isManual ? 'done' : 'active'}"><b>1</b> Parametry</span>
+                <i class="fas fa-chevron-right"></i>
+                <span class="stage-step ${isManual ? 'active' : ''}"><b>2</b> Dostrajanie</span>
+            </div>
+            ${isManual
+                ? `<p class="stage-note">Parametry mebla są zablokowane, bo elementy zostały ręcznie zmienione. Reset odbuduje mebel z parametrów i usunie ręczne zmiany.</p>
+                   <button class="btn-sm btn-ghost" id="btn-stage-reset"><i class="fas fa-undo"></i> Reset do parametrów</button>`
+                : `<p class="stage-note">Ustaw parametry mebla. Ręczna zmiana elementu (przesunięcie, rozmiar, podział) rozpocznie etap dostrajania.</p>
+                   <button class="btn-sm btn-ghost" id="btn-stage-manual"><i class="fas fa-arrow-right"></i> Przejdź do dostrajania</button>`}
+        </div>`;
 
         // ── Info section ──
         html += `<div class="prop-section">
@@ -188,7 +208,7 @@
         </div>`;
 
         // ── Material ──
-        const edgeBand = Store.getEdgeBand(furniture.edgeBandId);
+        const edgeBand = Store.resolveEdgeBand({ has: true, bandId: furniture.edgeBandId });
         html += `<div class="prop-section">
             <div class="prop-section-title"><i class="fas fa-palette"></i> Materiał</div>
             <div class="prop-row">
@@ -210,11 +230,54 @@
         </div>`;
 
         // ── Construction options ──
-        if (furniture.type === 'cabinet' || furniture.type === 'drawer_unit' || furniture.type === 'shelf') {
+        const isNiche = furniture.type === 'niche_cabinet';
+        // divider and door layout of a cabinet (null for other types)
+        const cabinet = Models.isCabinetType(furniture.type) ? Models.cabinetLayout(furniture) : null;
+        if (furniture.type !== 'panel') {
             const bbType = furniture.baseboardType || (furniture.hasBaseboard ? 'maskownica' : 'none');
             const topOpt = furniture.topOption || 'none';
+            const sideOpt = furniture.sideOption || 'none';
+            // Cabinet standing on an open shelf unit: its clear height is the parameter, the rest follows
+            let nicheRows = '';
+            if (isNiche) {
+                const N = Models.nicheLayout(furniture);
+                nicheRows = `<div class="prop-row">
+                    <span class="prop-label" title="Wysokość otwartego regału pod szafką, w świetle">Wysokość regału</span>
+                    <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.nicheHeight}" data-fp="nicheHeight" min="50" max="1000"> mm</div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label" title="szerokość × wysokość × głębokość">Regał w świetle</span>
+                    <span class="prop-value" style="font-size:12px">${N.nicheWidth} × ${N.nicheHeight} × ${N.nicheDepth} mm</span>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label" title="Korpus szafki stojący na regale, od spodu jego dna do góry">Wysokość szafki</span>
+                    <span class="prop-value" style="font-size:12px">${N.cabinetHeight} mm</span>
+                </div>`;
+            }
+            // Cabinets: an optional vertical divider splitting the inside into two compartments
+            let dividerRows = '';
+            if (cabinet) {
+                const mode = furniture.divider || 'none';
+                dividerRows = `<div class="prop-row">
+                    <span class="prop-label" title="Pionowa płyta dzieląca wnętrze szafki na lewą i prawą komorę">Przegroda pionowa</span>
+                    <div class="prop-value"><select class="prop-input" data-fp="divider">
+                        <option value="none" ${mode === 'none' ? 'selected' : ''}>Brak</option>
+                        <option value="center" ${mode === 'center' ? 'selected' : ''}>Na środku</option>
+                        <option value="custom" ${mode === 'custom' ? 'selected' : ''}>W podanym miejscu</option>
+                    </select></div>
+                </div>
+                ${mode === 'custom' ? `<div class="prop-row">
+                    <span class="prop-label" title="Szerokość lewej komory w świetle, od boku do przegrody">Lewa komora</span>
+                    <div class="prop-value"><input class="prop-input-sm" type="number" value="${cabinet.divider.leftClear}" data-fp="dividerPos" min="50" max="3000"> mm</div>
+                </div>` : ''}
+                ${cabinet.divider ? `<div class="prop-row">
+                    <span class="prop-label">Komory w świetle</span>
+                    <span class="prop-value" style="font-size:12px">${cabinet.divider.leftClear} + ${cabinet.divider.rightClear} mm</span>
+                </div>` : ''}`;
+            }
             html += `<div class="prop-section">
                 <div class="prop-section-title"><i class="fas fa-cog"></i> Konstrukcja</div>
+                ${nicheRows}
                 <div class="prop-row">
                     <span class="prop-label">Plecy</span>
                     <div class="prop-value"><select class="prop-input" data-fp="backMaterial">
@@ -223,15 +286,28 @@
                         <option value="plate18" ${furniture.hasBack && furniture.backMaterial === 'plate18' ? 'selected' : ''}>Płyta 18mm</option>
                     </select></div>
                 </div>
-                <div class="prop-row">
+                ${furniture.hasBack && furniture.backMaterial === 'hdf3' ? `<div class="prop-row">
+                    <span class="prop-label" title="O ile plecy HDF są mniejsze od obrysu korpusu z każdej krawędzi">Plecy mniejsze o</span>
+                    <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.backInset || 0}" data-fp="backInset" min="0" max="10" step="0.5"> mm / krawędź</div>
+                </div>` : ''}
+                ${furniture.type !== 'drawer_unit' ? `<div class="prop-row">
                     <span class="prop-label">Cofnięcie półek</span>
                     <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.backOffset || 0}" data-fp="backOffset" min="0" max="100"> mm</div>
-                </div>
+                </div>` : ''}
                 <div class="prop-row">
                     <span class="prop-label">Maskownica górna</span>
                     <div class="prop-value"><select class="prop-input" data-fp="topOption">
                         <option value="none" ${topOpt === 'none' ? 'selected' : ''}>Brak</option>
                         <option value="maskownica" ${topOpt === 'maskownica' ? 'selected' : ''}>Maskownica</option>
+                    </select></div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label">Maskownica boczna</span>
+                    <div class="prop-value"><select class="prop-input" data-fp="sideOption">
+                        <option value="none" ${sideOpt === 'none' ? 'selected' : ''}>Brak</option>
+                        <option value="left" ${sideOpt === 'left' ? 'selected' : ''}>Lewa</option>
+                        <option value="right" ${sideOpt === 'right' ? 'selected' : ''}>Prawa</option>
+                        <option value="both" ${sideOpt === 'both' ? 'selected' : ''}>Obie</option>
                     </select></div>
                 </div>
                 <div class="prop-row">
@@ -246,19 +322,104 @@
                     <span class="prop-label">Wys. cokołu</span>
                     <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.baseboardHeight || 100}" data-fp="baseboardHeight" min="50" max="200"> mm</div>
                 </div>` : ''}
-                ${furniture.type === 'cabinet' || furniture.type === 'shelf' ? `<div class="prop-row">
-                    <span class="prop-label">Półki</span>
+                ${dividerRows}
+                ${Models.hasShelves(furniture.type) ? `<div class="prop-row">
+                    <span class="prop-label">${cabinet && cabinet.divider ? 'Półki lewa komora' : 'Półki'}</span>
                     <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.shelfCount || 0}" data-fp="shelfCount" min="0" max="20"></div>
                 </div>` : ''}
-                ${furniture.type === 'drawer_unit' ? `<div class="prop-row">
-                    <span class="prop-label">Szuflady</span>
-                    <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.drawerCount || 3}" data-fp="drawerCount" min="1" max="10"></div>
+                ${cabinet && cabinet.divider ? `<div class="prop-row">
+                    <span class="prop-label">Półki prawa komora</span>
+                    <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.shelfCountRight ?? furniture.shelfCount ?? 0}" data-fp="shelfCountRight" min="0" max="20"></div>
                 </div>` : ''}
             </div>`;
         }
 
+        // ── Drawer and niche (nightstand) ──
+        if (furniture.type === 'nightstand') {
+            const dg = furniture.doorGap || { top: 2, bottom: 2, left: 2, right: 2, between: 3 };
+            const L = Models.nightstandLayout(furniture);
+            const gapInput = (side) => `<input class="prop-input-sm" type="number" value="${dg[side]}" data-fp-door-gap="${side}" min="0" max="10" step="0.5" style="width:50px">`;
+            html += `<div class="prop-section">
+                <div class="prop-section-title"><i class="fas fa-inbox"></i> Wnęka i szuflada</div>
+                <div class="prop-row">
+                    <span class="prop-label" title="Czoło jest wpuszczane: siedzi między bokami, równo z licem korpusu">Wys. czoła</span>
+                    <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.drawerFrontH}" data-fp="drawerFrontH" min="60" max="600"> mm</div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label" title="Miejsce na prowadnicę z każdej strony skrzynki (kulkowa: 13 mm)">Luz na prowadnicę</span>
+                    <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.slideClearance || 13}" data-fp="slideClearance" min="5" max="30" step="0.5"> mm / stronę</div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label" title="Do wieńca nad szufladą / do dołu korpusu">Fuga czoła G/D</span>
+                    <div class="prop-value" style="display:flex;gap:4px;align-items:center">${gapInput('top')} / ${gapInput('bottom')} mm</div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label" title="Do boków korpusu">Fuga czoła L/P</span>
+                    <div class="prop-value" style="display:flex;gap:4px;align-items:center">${gapInput('left')} / ${gapInput('right')} mm</div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label">Czoło</span>
+                    <span class="prop-value" style="font-size:12px">${L.frontW} × ${L.frontH} mm</span>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label" title="szerokość × głębokość × wysokość">Skrzynka</span>
+                    <span class="prop-value" style="font-size:12px">${L.boxW} × ${L.boxD} × ${L.boxH} mm</span>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label">Prowadnice</span>
+                    <span class="prop-value" style="font-size:12px">${L.slideLength ? `1 kpl. kulkowe ${L.slideLength} mm` : 'brak pasującej długości'}</span>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label" title="szerokość × wysokość × głębokość">Wnęka w świetle</span>
+                    <span class="prop-value" style="font-size:12px">${L.nicheWidth} × ${L.nicheHeight} × ${L.nicheDepth} mm</span>
+                </div>
+            </div>`;
+        }
+
+        // ── Drawers (drawer unit) ──
+        if (furniture.type === 'drawer_unit') {
+            const dg = furniture.doorGap || { top: 2, bottom: 2, left: 2, right: 2, between: 3 };
+            const L = Models.drawerLayout(furniture);
+            const gapInput = (side) => `<input class="prop-input-sm" type="number" value="${dg[side]}" data-fp-door-gap="${side}" min="0" max="10" step="0.5" style="width:50px">`;
+            html += `<div class="prop-section">
+                <div class="prop-section-title"><i class="fas fa-inbox"></i> Szuflady</div>
+                <div class="prop-row">
+                    <span class="prop-label">Liczba</span>
+                    <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.drawerCount || 3}" data-fp="drawerCount" min="1" max="10"></div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label" title="Miejsce na prowadnicę z każdej strony skrzynki (kulkowa: 13 mm)">Luz na prowadnicę</span>
+                    <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.slideClearance || 13}" data-fp="slideClearance" min="5" max="30" step="0.5"> mm / stronę</div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label">Fuga czół G/D</span>
+                    <div class="prop-value" style="display:flex;gap:4px;align-items:center">${gapInput('top')} / ${gapInput('bottom')} mm</div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label">Fuga czół L/P</span>
+                    <div class="prop-value" style="display:flex;gap:4px;align-items:center">${gapInput('left')} / ${gapInput('right')} mm</div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label">Między czołami</span>
+                    <div class="prop-value">${gapInput('between')} mm</div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label">Czoło</span>
+                    <span class="prop-value" style="font-size:12px">${L.frontW} × ${L.frontH} mm</span>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label" title="szerokość × głębokość × wysokość">Skrzynka</span>
+                    <span class="prop-value" style="font-size:12px">${L.boxW} × ${L.boxD} × ${L.boxH} mm</span>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label">Prowadnice</span>
+                    <span class="prop-value" style="font-size:12px">${L.slideLength ? `${L.n} kpl. kulkowe ${L.slideLength} mm` : 'brak pasującej długości'}</span>
+                </div>
+            </div>`;
+        }
+
         // ── Door options (cabinet) ──
-        if (furniture.type === 'cabinet') {
+        if (Models.isCabinetType(furniture.type)) {
             const dg = furniture.doorGap || { top: 2, bottom: 2, left: 2, right: 2, between: 3 };
             html += `<div class="prop-section">
                 <div class="prop-section-title"><i class="fas fa-door-open"></i> Drzwiczki</div>
@@ -274,6 +435,14 @@
                         <option value="2" ${(furniture.doorCount || 1) === 2 ? 'selected' : ''}>2 drzwi</option>
                     </select></div>
                 </div>
+                ${(furniture.doorCount || 1) >= 2 ? `<div class="prop-row">
+                    <span class="prop-label" title="Szerokość lewych drzwi; prawe dostają resztę. Puste lub 0 = automatycznie: po równo, a przy przegrodzie do jej osi">Lewe drzwi</span>
+                    <div class="prop-value"><input class="prop-input-sm" type="number" value="${furniture.doorLeftWidth || ''}" placeholder="auto" data-fp="doorLeftWidth" min="0" max="3000" step="0.5"> mm</div>
+                </div>
+                <div class="prop-row">
+                    <span class="prop-label">Szerokości drzwi</span>
+                    <span class="prop-value" style="font-size:12px">${cabinet.doors.map(d => d.width).join(' + ')} mm</span>
+                </div>` : ''}
                 <div class="prop-row">
                     <span class="prop-label">Luz G/D</span>
                     <div class="prop-value" style="display:flex;gap:4px;align-items:center">
@@ -309,14 +478,14 @@
         const activeElements = furniture.elements.filter(e => !e.deleted);
         html += `<div class="prop-section">
             <div class="prop-section-title"><i class="fas fa-layer-group"></i> Elementy (${activeElements.length})
-                <button class="btn-sm btn-ghost" style="margin-left:auto;font-size:10px" id="btn-add-shelf-prop"><i class="fas fa-plus"></i> Półka</button>
+                ${Models.hasShelves(furniture.type) ? '<button class="btn-sm btn-ghost" style="margin-left:auto;font-size:10px" id="btn-add-shelf-prop"><i class="fas fa-plus"></i> Półka</button>' : ''}
             </div>
             <div class="elem-list">
                 ${activeElements.map((el, idx) => {
                     const hidden = !el.visible ? 'hidden-el' : '';
                     return `<div class="elem-item ${hidden}" data-eid="${el.id}">
                         <span class="elem-color" style="background:${el.color}"></span>
-                        <span class="elem-name">${el.elementNumber || idx + 1}. ${el.name}</span>
+                        <span class="elem-name">${el.elementNumber || idx + 1}. ${el.name}${(el.cutEdges || []).length ? ' <i class="fas fa-cut elem-cut" title="Część po podziale płyty"></i>' : ''}</span>
                         <span class="elem-dims">${el.length}×${el.width}</span>
                         <div class="elem-acts">
                             <button class="elem-act" title="Zaznacz" data-sel="${el.id}"><i class="fas fa-crosshairs"></i></button>
@@ -330,11 +499,41 @@
 
         body.innerHTML = html;
 
+        // Options that define the "Szafka z regałem" type are shown but cannot be changed
+        if (isNiche) {
+            body.querySelectorAll('[data-fp="sideOption"], [data-fp="baseboardType"], [data-fp="hasDoors"]').forEach(input => {
+                input.disabled = true;
+                input.title = 'Stałe w tym typie mebla';
+            });
+        }
+
+        // In the manual stage every parameter except the name is read-only
+        if (isManual) {
+            body.querySelectorAll('[data-fp]:not([data-fp="name"]), [data-fp-door-gap]').forEach(input => {
+                if (!input.disabled) input.title = 'Zablokowane w etapie dostrajania — użyj „Reset do parametrów”';
+                input.disabled = true;
+            });
+        }
+
         // ── Bind events ──
         bindFurniturePropertyEvents(body, furniture);
     }
 
     function bindFurniturePropertyEvents(body, furniture) {
+        // Stage switches
+        document.getElementById('btn-stage-manual')?.addEventListener('click', () => {
+            Store.updateFurniture(furniture.id, { stage: 'manual' });
+            notify('Etap dostrajania: parametry mebla zablokowane', 'info');
+        });
+        document.getElementById('btn-stage-reset')?.addEventListener('click', () => {
+            if (!confirm('Reset odbuduje mebel z parametrów i usunie ręczne zmiany elementów (przesunięcia, zmiany rozmiaru, podziały). Kontynuować?')) return;
+            const f = Store.getFurniture(furniture.id);
+            if (!f) return;
+            const regen = Models.regenerateFurniture(f);
+            Store.updateFurniture(furniture.id, { elements: regen.elements, stage: 'params' });
+            notify('Mebel odbudowany z parametrów', 'success');
+        });
+
         // Text/number inputs
         body.querySelectorAll('[data-fp]').forEach(input => {
             const prop = input.dataset.fp;
@@ -346,8 +545,8 @@
 
                 // When backMaterial changes, derive hasBack from it
                 if (prop === 'backMaterial') {
-                    updates.hasBack = value !== 'none';
-                    if (value === 'none') updates.backMaterial = 'hdf3';
+                    updates.hasBack = val !== 'none';
+                    if (val === 'none') updates.backMaterial = 'hdf3';
                 }
                 // When baseboardType changes, also update hasBaseboard flag
                 if (prop === 'baseboardType') {
@@ -360,7 +559,7 @@
                     if (newMat) {
                         updates.thickness = newMat.thickness;
                         // Auto-match edge band color to new material
-                        const currentEdge = Store.getEdgeBand(furniture.edgeBandId);
+                        const currentEdge = Store.resolveEdgeBand({ has: true, bandId: furniture.edgeBandId });
                         const edgeThickness = currentEdge ? currentEdge.thickness : 2;
                         updates.edgeBandId = Store.findOrCreateEdgeBand(newMat.color, edgeThickness);
                     }
@@ -375,8 +574,9 @@
 
                 // Regenerate geometry for structural changes
                 const structural = ['width', 'height', 'depth', 'thickness', 'materialId', 'edgeBandId',
-                    'shelfCount', 'hasBack', 'backMaterial', 'backOffset', 'hasBaseboard', 'baseboardType', 'baseboardHeight', 'topOption',
-                    'drawerCount', 'hasTop', 'hasBottom', 'hasDoors', 'doorCount', 'doorGap'];
+                    'shelfCount', 'hasBack', 'backMaterial', 'backOffset', 'backInset', 'hasBaseboard', 'baseboardType', 'baseboardHeight', 'topOption', 'sideOption', 'nicheHeight',
+                    'divider', 'dividerPos', 'shelfCountRight', 'doorLeftWidth',
+                    'drawerCount', 'slideClearance', 'drawerFrontH', 'hasTop', 'hasBottom', 'hasDoors', 'doorCount', 'doorGap'];
                 if (structural.includes(prop)) {
                     const updated = Store.getFurniture(furniture.id);
                     const regen = Models.regenerateFurniture(updated);
@@ -427,28 +627,20 @@
             el.addEventListener('click', () => {
                 Store.selectElement(el.dataset.eid);
             });
+            // Same menu as a right click on the element in 3D
+            el.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                const id = el.dataset.eid;
+                Store.selectElement(id);
+                FP.ContextMenu.openForElement(e.clientX, e.clientY, id, null);
+            });
         });
 
         // Add shelf button
         const addShelfBtn = document.getElementById('btn-add-shelf-prop');
         if (addShelfBtn) {
             addShelfBtn.addEventListener('click', () => {
-                const T = furniture.thickness || 18;
-                const innerW = furniture.width - 2 * T;
-                const newShelf = Models.createElement({
-                    name: `Półka ${furniture.elements.filter(e => e.type === 'shelf' && !e.deleted).length + 1}`,
-                    type: 'shelf',
-                    length: innerW,
-                    width: furniture.depth - (furniture.backOffset || 0) - (furniture.hasBack ? (furniture.backMaterial === 'hdf3' ? 3 : T) : 0),
-                    thickness: T,
-                    x: T,
-                    y: Math.round(furniture.height / 2),
-                    z: 0,
-                    materialId: furniture.materialId,
-                    color: Store.getMaterial(furniture.materialId)?.color || '#CCC',
-                    edgeBandId: furniture.edgeBandId,
-                });
-                Store.addElement(furniture.id, newShelf);
+                Store.addElement(furniture.id, Ops.makeShelf(furniture));
                 notify('Półka dodana', 'success');
             });
         }
@@ -492,15 +684,23 @@
         </div>`;
 
         // ── Dimensions ──
+        // Thickness of the band on one edge — the same lookup the cutting list uses
         const _edgeT = (side) => {
-            const e = (el.edges || {})[side];
-            if (!e || !e.has || !e.bandId || e.bandId === 'none') return 0;
-            const b = EDGE_BANDS.find(x => x.id === e.bandId);
-            return b ? b.thickness : 0;
+            const band = Store.resolveEdgeBand((el.edges || {})[side]);
+            return band ? band.thickness : 0;
         };
-        const cutLength = Math.round((el.length - _edgeT('left') - _edgeT('right')) * 10) / 10;
-        const cutWidth  = Math.round((el.width  - _edgeT('front') - _edgeT('back'))  * 10) / 10;
-        const hasCutDiff = cutLength !== el.length || cutWidth !== el.width;
+        // Bands at the ends of a dimension shorten its cut size (same rule as the cutting list)
+        const roles = Ops.edgeRoles(el.type);
+        const cutLength = Math.round((el.length - _edgeT(roles.lengthEnds[0]) - _edgeT(roles.lengthEnds[1])) * 10) / 10;
+        const cutWidth  = Math.round((el.width  - _edgeT(roles.widthEnds[0]) - _edgeT(roles.widthEnds[1])) * 10) / 10;
+        // Show how each cut size comes about, so it can be checked by hand:
+        // "764 − 0.8 (lewo) − 0.8 (prawo) = 762.4"
+        const SIDE_NAME = { front: 'przód', back: 'tył', left: 'lewo', right: 'prawo' };
+        const cutSum = (total, sides, result) => {
+            const minus = sides.map(side => [side, _edgeT(side)]).filter(([, t]) => t > 0)
+                .map(([side, t]) => ` − ${t} (${SIDE_NAME[side]})`).join('');
+            return minus ? `${total}${minus} = ${result}` : `${total} (bez obrzeży na końcach)`;
+        };
 
         html += `<div class="prop-section">
             <div class="prop-section-title"><i class="fas fa-ruler-combined"></i> Wymiary formatki</div>
@@ -512,11 +712,15 @@
                     <input type="number" value="${el.thickness}" data-ep="thickness" min="1" max="50" step="0.5" disabled title="Grubość wynika z wybranego materiału">
                 </div>
             </div>
-            ${hasCutDiff ? `<div class="prop-cut-dims">
+            <div class="prop-cut-dims">
                 <i class="fas fa-cut" style="font-size:10px;margin-right:4px;color:#6b7280"></i>
-                <span>Wymiar cięcia:</span>
+                <span title="Wymiar samej płyty, bez obrzeży">Wymiar cięcia:</span>
                 <strong>${cutLength} × ${cutWidth} mm</strong>
-            </div>` : ''}
+            </div>
+            <div class="prop-cut-sums">
+                <div><span>Długość</span> ${cutSum(el.length, roles.lengthEnds, cutLength)}</div>
+                <div><span>Szerokość</span> ${cutSum(el.width, roles.widthEnds, cutWidth)}</div>
+            </div>
         </div>`;
 
         // ── Position ──
@@ -530,6 +734,15 @@
         </div>`;
 
         // ── Material ──
+        // Wood decor: more than 2000 mm across the grain does not fit the sheet, so the
+        // cutting list swaps length and width (same rule as Export.generateCuttingList)
+        const grain = Export.grainLayout(el, cutLength, cutWidth);
+        const grainNote = grain.status === 'swapped'
+            ? `<div class="prop-grain-note"><i class="fas fa-exchange-alt"></i> W rozkroju: <strong>${cutWidth} × ${cutLength} mm</strong> — długość zamieniona z szerokością, słoje wzdłuż ${cutWidth} mm.</div>`
+            : grain.status === 'blocked'
+                ? `<div class="prop-grain-note danger"><i class="fas fa-exclamation-circle"></i> ${grain.across} mm w poprzek słojów — ponad ${Export.MAX_ACROSS_GRAIN} mm, meble.pl odrzuci tę formatkę.</div>`
+                : '';
+
         html += `<div class="prop-section">
             <div class="prop-section-title"><i class="fas fa-palette"></i> Materiał</div>
             <div class="prop-row">
@@ -556,16 +769,28 @@
                     </select>
                 </div>
             </div>
+            <div class="prop-row">
+                <span class="prop-label" title="Zamiana długości z szerokością w liście formatek i rozkroju">Zamiana dł./szer.</span>
+                <div class="prop-value">
+                    <select class="prop-input" data-ep="cutSwap" ${grain.wood ? '' : 'disabled title="Tylko dla płyt ze słojami (pole „Słoje” w materiałach) i usłojenia R"'}>
+                        <option value="auto" ${grain.mode === 'auto' ? 'selected' : ''}>Auto — powyżej ${Export.MAX_ACROSS_GRAIN} mm</option>
+                        <option value="yes" ${grain.mode === 'yes' ? 'selected' : ''}>Zawsze zamieniaj</option>
+                        <option value="no" ${grain.mode === 'no' ? 'selected' : ''}>Nie zamieniaj</option>
+                    </select>
+                </div>
+            </div>
+            ${grainNote}
         </div>`;
 
         // ── Edge bands ──
         const renderEdge = (side, label) => {
             const edge = el.edges[side] || { has: false, bandId: 'none' };
+            const shownBand = Store.resolveEdgeBand(edge);   // also covers a band removed from the list
             return `<div class="edge-item ${edge.has ? 'active' : ''}" data-edge-side="${side}">
                 <input type="checkbox" ${edge.has ? 'checked' : ''} data-edge-toggle="${side}">
                 <span class="edge-item-label">${label}</span>
                 ${edge.has ? `<select class="prop-input" style="flex:1;padding:2px 4px;font-size:10px" data-edge-band="${side}">
-                    ${EDGE_BANDS.filter(e => e.id !== 'none').map(e => `<option value="${e.id}" ${e.id === edge.bandId ? 'selected' : ''}>${e.name}</option>`).join('')}
+                    ${EDGE_BANDS.filter(e => e.id !== 'none').map(e => `<option value="${e.id}" ${shownBand && e.id === shownBand.id ? 'selected' : ''}>${e.name}</option>`).join('')}
                 </select>` : ''}
             </div>`;
         };
@@ -637,7 +862,7 @@
                 const newEdges = JSON.parse(JSON.stringify(el.edges));
                 newEdges[side].has = cb.checked;
                 if (!cb.checked) newEdges[side].bandId = 'none';
-                else newEdges[side].bandId = furniture.edgeBandId || 'edge_bialy_2';
+                else newEdges[side].bandId = Store.edgeBandIdFor(furniture);
                 Store.updateElement(furniture.id, el.id, { edges: newEdges });
             });
         });
@@ -693,12 +918,17 @@
     // ═══════════════════════════════════════════════════════
     // Full UI refresh
     // ═══════════════════════════════════════════════════════
-    function refreshAll(changeType) {
+    function refreshAll(changeType, meta) {
         renderTabs();
         renderSidebar();
         renderProperties();
         updateEmptyState();
         updateUndoRedo();
+
+        // First manual edit of an element moved the furniture into the tuning stage
+        if (meta && meta.stageStarted) {
+            notify('Rozpoczęto ręczne dostrajanie — parametry mebla zablokowane (Reset w panelu mebla)', 'info');
+        }
 
         // Rebuild 3D scene for structural changes
         const sceneChanges = ['furniture-add', 'furniture-remove', 'furniture-update', 'element-add',

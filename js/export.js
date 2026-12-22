@@ -7,6 +7,32 @@
 
     const { Store, MATERIALS, EDGE_BANDS } = FP;
 
+    // ─── Grain vs. sheet size ───
+    // On a wood decor the grain runs along the sheet, and the sheet is only about 2 m wide,
+    // so a formatka can be at most this long ACROSS the grain (meble.pl refuses the import
+    // otherwise). Along the grain it may be as long as the sheet.
+    const MAX_ACROSS_GRAIN = 2000;
+
+    // How one formatka goes onto the sheet. The grain normally runs along `length` (the first
+    // dimension). When that would leave more than MAX_ACROSS_GRAIN across the grain, length
+    // and width are swapped for cutting, so the grain runs along the longer side instead.
+    // el.cutSwap: 'auto' (default — swap only when needed) | 'yes' | 'no'.
+    //   status: 'none'    — no grain to care about (plain decor, or element set to "N")
+    //           'ok'      — fits as designed
+    //           'swapped' — length and width swapped in the cutting list
+    //           'blocked' — more than MAX_ACROSS_GRAIN across the grain, cannot be cut like this
+    function grainLayout(el, cutLength, cutWidth) {
+        const mode = ['yes', 'no'].includes(el.cutSwap) ? el.cutSwap : 'auto';
+        const wood = Store.materialHasGrain(Store.getMaterial(el.materialId)) && (el.grain || 'R') !== 'N';
+        if (!wood) return { wood: false, mode, swapped: false, status: 'none', across: 0 };
+
+        const swapped = mode === 'yes'
+            || (mode === 'auto' && cutWidth > MAX_ACROSS_GRAIN && cutLength <= MAX_ACROSS_GRAIN);
+        const across = swapped ? cutLength : cutWidth;
+        const status = across > MAX_ACROSS_GRAIN ? 'blocked' : swapped ? 'swapped' : 'ok';
+        return { wood: true, mode, swapped, status, across };
+    }
+
     // ─── Generate cutting list from furniture ───
     function generateCuttingList(furnitureList, options = {}) {
         const { aggregate = true, furnitureId = null } = options;
@@ -29,15 +55,13 @@
                 const edges = el.edges || {};
 
                 const getEdgeBand = (side) => {
-                    const e = edges[side];
-                    if (!e || !e.has) return { has: false, thickness: 0, code: 'NONE', color: '' };
-                    if (!e.bandId || e.bandId === 'none') return { has: false, thickness: 0, code: 'NONE', color: '' };
-                    const band = Store.getEdgeBand(e.bandId)
-                        // Fallback: find 2mm band if custom band not found after project import
-                        || EDGE_BANDS.find(b => b.thickness === 2 && b.id !== 'none')
-                        || EDGE_BANDS.find(b => b.id !== 'none' && b.thickness > 0);
-                    if (!band || band.thickness === 0) return { has: false, thickness: 0, code: 'NONE', color: '' };
-                    return { has: true, thickness: band.thickness, code: band.code, color: band.color };
+                    // Same lookup as the 3D view and the properties panel: a band removed
+                    // from the list falls back to the default one (Store.resolveEdgeBand)
+                    // `id` tells bands apart; `code` is only a label and several bands may share
+                    // it (every newly added band starts as "NEW_EDGE")
+                    const band = Store.resolveEdgeBand(edges[side]);
+                    if (!band || band.thickness === 0) return { has: false, id: 'none', name: '', thickness: 0, code: 'NONE', color: '' };
+                    return { has: true, id: band.id, name: band.name, thickness: band.thickness, code: band.code, color: band.color };
                 };
 
                 const eFront = getEdgeBand('front');
@@ -45,24 +69,33 @@
                 const eLeft  = getEdgeBand('left');
                 const eRight = getEdgeBand('right');
 
-                // Cutting dimensions: final size minus edge band thicknesses
-                // Front/back edges run along length → they reduce width
-                // Left/right edges run along width → they reduce length
-                const cutLength = el.length - eLeft.thickness - eRight.thickness;
-                const cutWidth  = el.width  - eFront.thickness - eBack.thickness;
+                // Cutting dimensions: final size minus the bands at the ENDS of each dimension.
+                // Which edges those are depends on how the element stands in the furniture
+                // (Ops.edgeRoles, the same table the 3D view draws from): on a shelf the
+                // left/right bands shorten the length, on a carcass side the front/back ones do.
+                const bands = { front: eFront, back: eBack, left: eLeft, right: eRight };
+                const roles = FP.Ops.edgeRoles(el.type);
+                const [lenA, lenB] = roles.lengthEnds.map(side => bands[side]);
+                const [widA, widB] = roles.widthEnds.map(side => bands[side]);
+                const cutLength = el.length - lenA.thickness - lenB.thickness;
+                const cutWidth  = el.width  - widA.thickness - widB.thickness;
 
-                // Determine which edges sit at the ends of the length axis vs width axis.
-                // Horizontal panels (bottom/top/shelf/back_panel): length=innerW, so front/back run
-                // along length and left/right sit at ends of length. Depth=width, front/back at ends of width.
-                // Vertical panels (side_left/side_right/door/panel/maskownica*): length=depth,
-                // so front/back sit at ends of length; left/right sit at ends of width.
-                const verticalTypes = ['side_left','side_right','door','panel','maskownica','maskownica_dolna','maskownica_gorna'];
-                const isVertical = verticalTypes.includes(el.type);
-                // meble.pl "Oklejanie szerokości" = edge on the Szerokość(=item.length) axis visible from outside
-                // For all panels: front/back edges run along the length axis → they are the "szerokości" edges
-                //                 left/right edges run along the width axis  → they are the "wysokość" edges
-                const edgeAlongLen = { near: eFront, far: eBack };
-                const edgeAlongWid = { near: eLeft,  far: eRight };
+                // meble.pl "Oklejanie szerokości" = bands running ALONG the first dimension
+                // (item.length), i.e. the ones at the ends of the width — and vice versa.
+                const edgeAlongLen = { near: widA, far: widB };
+                const edgeAlongWid = { near: lenA, far: lenB };
+
+                // Wood decor too long across the grain → cut with length and width swapped.
+                // The swap covers everything the cutting list says about the two dimensions;
+                // the edge names (front/back/left/right) stay those of the element.
+                const cutL = Math.round(cutLength * 10) / 10;
+                const cutW = Math.round(cutWidth  * 10) / 10;
+                const layout = grainLayout(el, cutL, cutW);
+                const dims = layout.swapped
+                    ? { length: el.width, width: el.length, cutLength: cutW, cutWidth: cutL,
+                        edgeAlongLen: edgeAlongWid, edgeAlongWid: edgeAlongLen }
+                    : { length: el.length, width: el.width, cutLength: cutL, cutWidth: cutW,
+                        edgeAlongLen, edgeAlongWid };
 
                 items.push({
                     furnitureName: furniture.name,
@@ -72,10 +105,9 @@
                     elementName: el.name,
                     elementIndex: elIdx,
                     elementType: el.type,
-                    length: el.length,
-                    width: el.width,
-                    cutLength: Math.round(cutLength * 10) / 10,
-                    cutWidth:  Math.round(cutWidth  * 10) / 10,
+                    ...dims,
+                    grainStatus: layout.status,     // 'none' | 'ok' | 'swapped' | 'blocked'
+                    swapped: layout.swapped,
                     thickness: el.thickness,
                     quantity: 1,
                     materialName: mat.name,
@@ -86,8 +118,6 @@
                     edgeBack:  eBack,
                     edgeLeft:  eLeft,
                     edgeRight: eRight,
-                    edgeAlongLen,
-                    edgeAlongWid,
                     notes: el.notes || '',
                     room: Store.getState().project.room || '',
                 });
@@ -103,11 +133,9 @@
                     item.length,
                     item.width,
                     item.thickness,
-                    item.edgeFront.has, item.edgeFront.code,
-                    item.edgeBack.has, item.edgeBack.code,
-                    item.edgeLeft.has, item.edgeLeft.code,
-                    item.edgeRight.has, item.edgeRight.code,
+                    item.edgeFront.id, item.edgeBack.id, item.edgeLeft.id, item.edgeRight.id,
                     item.grain,
+                    item.swapped,
                     item.elementType,
                 ].join('|');
 
@@ -156,12 +184,11 @@
             // Edges
             const addEdge = (edge, lengthMm) => {
                 if (!edge.has) return;
-                const eKey = edge.code;
+                const eKey = edge.id;   // one row per band, even when two bands share a code
                 if (!edgeSummary[eKey]) {
-                    const band = Store.getEdgeBand(eKey === 'NONE' ? 'none' : EDGE_BANDS.find(b => b.code === edge.code)?.id);
                     edgeSummary[eKey] = {
-                        name: band ? band.name : edge.code,
-                        code: eKey,
+                        name: edge.name || edge.code,
+                        code: edge.code,
                         color: edge.color,
                         thickness: edge.thickness,
                         lengthM: 0,
@@ -170,11 +197,11 @@
                 edgeSummary[eKey].lengthM += (lengthMm * item.quantity) / 1000;
             };
 
-            // Front/back edges = length of piece, left/right edges = width of piece
-            addEdge(item.edgeFront, item.length);
-            addEdge(item.edgeBack, item.length);
-            addEdge(item.edgeLeft, item.width);
-            addEdge(item.edgeRight, item.width);
+            // Bands running along the length are as long as the piece, the others as long as it is wide
+            addEdge(item.edgeAlongLen.near, item.length);
+            addEdge(item.edgeAlongLen.far, item.length);
+            addEdge(item.edgeAlongWid.near, item.width);
+            addEdge(item.edgeAlongWid.far, item.width);
         });
 
         return {
@@ -358,10 +385,31 @@
 
         const edgeCell = (edge) => {
             if (!edge.has) return '<span class="cl-edge no">—</span>';
-            return `<span class="cl-edge yes" title="${edge.code} ${edge.thickness}mm">✓</span>`;
+            return `<span class="cl-edge yes" title="${edge.name || edge.code} · ${edge.thickness} mm">✓</span>`;
         };
 
-        let html = '<table class="cl-table"><thead><tr>';
+        // Wood-decor pieces whose size across the grain needed attention
+        const swappedItems = cuttingList.filter(i => i.grainStatus === 'swapped');
+        const blockedItems = cuttingList.filter(i => i.grainStatus === 'blocked');
+        const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+        const fmt = (v) => parseFloat(v).toFixed(1);
+        const pieceLabel = (i) => `<strong>${esc(i.elementName)}</strong> (${esc(i.furnitureName)}) ${fmt(i.cutLength)} × ${fmt(i.cutWidth)}`;
+
+        let html = '';
+        if (blockedItems.length) {
+            html += `<div class="cl-warning danger"><i class="fas fa-exclamation-circle"></i>
+                <div><strong>Za dużo w poprzek słojów (ponad ${MAX_ACROSS_GRAIN} mm) — meble.pl odrzuci te formatki:</strong>
+                ${blockedItems.map(pieceLabel).join('; ')}.
+                Zmień „Zamiana dł./szer." przy formatce albo podziel płytę.</div></div>`;
+        }
+        if (swappedItems.length) {
+            html += `<div class="cl-warning"><i class="fas fa-exclamation-triangle"></i>
+                <div><strong>Zamieniono długość z szerokością (dekor drewniany, ponad ${MAX_ACROSS_GRAIN} mm w poprzek słojów):</strong>
+                ${swappedItems.map(pieceLabel).join('; ')}.
+                Słoje pobiegną wzdłuż pierwszego, dłuższego wymiaru. Zmienisz to przy formatce: „Zamiana dł./szer.".</div></div>`;
+        }
+
+        html += '<table class="cl-table"><thead><tr>';
         html += '<th>#</th>';
         html += '<th>Mebel</th>';
         html += '<th>Element</th>';
@@ -377,7 +425,8 @@
         html += '</tr></thead><tbody>';
 
         cuttingList.forEach((item, idx) => {
-            html += `<tr>`;
+            const rowClass = item.grainStatus === 'blocked' ? 'cl-row-danger' : item.grainStatus === 'swapped' ? 'cl-row-warn' : '';
+            html += `<tr class="${rowClass}">`;
             html += `<td>${idx + 1}</td>`;
             html += `<td title="${item.furnitureName}">${item.furnitureName.substring(0, 20)}</td>`;
             html += `<td><strong>${item.elementName}</strong></td>`;
@@ -391,7 +440,12 @@
             html += `<td>${edgeCell(item.edgeBack)}</td>`;
             html += `<td>${edgeCell(item.edgeLeft)}</td>`;
             html += `<td>${edgeCell(item.edgeRight)}</td>`;
-            html += `<td>${item.grain}</td>`;
+            const grainNote = item.grainStatus === 'swapped'
+                ? ` <span class="cl-flag warn" title="Zamieniono długość z szerokością — słoje wzdłuż ${fmt(item.cutLength)} mm"><i class="fas fa-exchange-alt"></i></span>`
+                : item.grainStatus === 'blocked'
+                    ? ` <span class="cl-flag danger" title="${fmt(item.cutWidth)} mm w poprzek słojów — ponad ${MAX_ACROSS_GRAIN} mm"><i class="fas fa-exclamation-circle"></i></span>`
+                    : '';
+            html += `<td style="white-space:nowrap">${item.grain}${grainNote}</td>`;
             html += `<td><code style="font-size:10px">${item.materialCode}</code></td>`;
             html += `</tr>`;
         });
@@ -438,6 +492,8 @@
     // Export
     FP.Export = {
         generateCuttingList,
+        grainLayout,
+        MAX_ACROSS_GRAIN,
         generateMaterialSummary,
         generateMeblePlCSV,
         generateMeblePlPerMaterial,
