@@ -1171,6 +1171,23 @@
         return gaps;
     }
 
+    // Real outer size of the furniture: the box around all its boards as they are now.
+    // furniture.width/height/depth are the PARAMETERS it was generated from; once boards
+    // are moved, resized or added by hand the two can differ.
+    // Hidden and deleted boards are left out, like in the cutting list.
+    function outerSize(furniture) {
+        const boxes = (furniture.elements || []).filter(e => !e.deleted && e.visible).map(elementBox);
+        if (!boxes.length) return { width: furniture.width, height: furniture.height, depth: furniture.depth, tuned: false };
+        const span = (axis) => round1(Math.max(...boxes.map(b => b[axis] + b['s' + axis])) - Math.min(...boxes.map(b => b[axis])));
+        // A single board ("Płyta") lies flat: its second dimension runs into the depth and its
+        // thickness is the height, while its parameters read length × width × thickness
+        const size = furniture.type === 'panel'
+            ? { width: span('x'), height: span('z'), depth: span('y') }
+            : { width: span('x'), height: span('y'), depth: span('z') };
+        size.tuned = size.width !== furniture.width || size.height !== furniture.height || size.depth !== furniture.depth;
+        return size;
+    }
+
     // Elements reaching outside the furniture's own width × height × depth, e.g. a door made
     // longer than the cabinet: nothing is there to collide with, so it needs its own check.
     // Returns [{ el, sides: [{ label, by }] }].
@@ -1382,6 +1399,7 @@
         generateNicheCabinet,
         cabinetLayout,
         findOutsideOutline,
+        outerSize,
         findNarrowGaps,
         nicheLayout,
         isCabinetType,

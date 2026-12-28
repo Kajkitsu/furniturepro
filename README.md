@@ -112,6 +112,7 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 - ✅ **Etap 1 — Parametry**: zmiana parametru mebla przebudowuje wszystkie elementy
 - ✅ **Etap 2 — Dostrajanie**: zaczyna się przy pierwszej ręcznej zmianie elementu (albo przyciskiem); parametry mebla są wtedy zablokowane, żeby przebudowa nie skasowała ręcznych zmian
 - ✅ **Reset do parametrów** — odbudowuje mebel z parametrów i wraca do etapu 1 (da się cofnąć przez Ctrl+Z)
+- ✅ Lista mebli, pasek stanu i panel pokazują **wymiar zewnętrzny** mebla (obrys wszystkich widocznych płyt), a nie parametry, z których powstał — po ręcznym dostrojeniu te dwa mogą się różnić; parametry są w podpowiedzi
 
 ### Lista formatek
 - ✅ Generowanie listy dla jednego mebla lub wszystkich

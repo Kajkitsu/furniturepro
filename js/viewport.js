@@ -980,7 +980,8 @@
         if (!dimsEl || !infoEl) return;
 
         if (furniture) {
-            dimsEl.textContent = `${furniture.width} × ${furniture.height} × ${furniture.depth} mm`;
+            const outer = Models.outerSize(furniture);   // real outer size, not the parameters
+            dimsEl.textContent = `${outer.width} × ${outer.height} × ${outer.depth} mm`;
             const active = furniture.elements.filter(e => !e.deleted).length;
             infoEl.textContent = `${furniture.name} — ${active} elementów`;
         } else {

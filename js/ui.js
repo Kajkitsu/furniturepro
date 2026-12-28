@@ -86,11 +86,14 @@
             const badgeColor = validation.errors.length > 0 ? '#ef4444' : '#f59e0b';
             const badgeTitle = [...validation.errors, ...validation.warnings].join('\n');
             const badge = hasBadge ? `<span class="fl-validation-badge" title="${badgeTitle.replace(/"/g, '&quot;')}" style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:${badgeColor};color:#fff;font-size:9px;font-weight:700;flex-shrink:0;margin-right:4px"><i class="fas fa-${validation.errors.length > 0 ? 'times' : 'exclamation'}"></i></span>` : '';
+            // Real outer size (box around the boards), not the parameters it was generated from
+            const outer = Models.outerSize(f);
+            const dimsTitle = outer.tuned ? `Wymiar zewnętrzny mebla. Parametry: ${f.width}×${f.height}×${f.depth}` : 'Wymiar zewnętrzny mebla';
             return `<div class="fl-item ${active} ${locked}" data-fid="${f.id}">
                 <div class="fl-color" style="background:${mat ? mat.color : '#ccc'}"></div>
                 <div class="fl-info">
                     <div class="fl-name">${badge}${f.name}</div>
-                    <div class="fl-dims">${typeLabel} • ${f.width}×${f.height}×${f.depth}</div>
+                    <div class="fl-dims" title="${dimsTitle}">${typeLabel} • ${outer.width}×${outer.height}×${outer.depth}</div>
                 </div>
                 <div class="fl-actions">
                     <button class="fl-act" title="Duplikuj" data-dup="${f.id}"><i class="fas fa-copy"></i></button>
@@ -200,6 +203,12 @@
         </div>`;
 
         // ── Dimensions ──
+        // The fields are the parameters; after hand-tuning the real outer size can differ
+        const outer = Models.outerSize(furniture);
+        const outerNote = outer.tuned
+            ? `<div class="prop-cut-dims" title="Obrys wszystkich płyt mebla w obecnym stanie"><i class="fas fa-expand" style="font-size:10px;margin-right:4px;color:#6b7280"></i>
+                <span>Wymiar zewnętrzny:</span> <strong>${outer.width} × ${outer.height} × ${outer.depth} mm</strong></div>`
+            : '';
         html += `<div class="prop-section">
             <div class="prop-section-title"><i class="fas fa-ruler-combined"></i> Wymiary</div>
             <div class="prop-dims">
@@ -207,6 +216,7 @@
                 <div class="prop-dim-item"><label>Wys.</label><input type="number" value="${furniture.height}" data-fp="height" min="100" max="3000"></div>
                 <div class="prop-dim-item"><label>Głęb.</label><input type="number" value="${furniture.depth}" data-fp="depth" min="100" max="1200"></div>
             </div>
+            ${outerNote}
         </div>`;
 
         // ── Material ──
