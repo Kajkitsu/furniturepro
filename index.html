@@ -175,12 +175,6 @@
                         <input type="number" id="nf-carcass-depth" value="542" disabled>
                     </div>
                 </div>
-                <div class="form-row">
-                    <div class="form-group full">
-                        <label>Obrzeże</label>
-                        <select id="nf-edge-band"></select>
-                    </div>
-                </div>
 
                 <!-- Cabinet on a niche ("Szafka z regałem") -->
                 <div id="nf-niche-opts" class="form-section" style="display:none">
@@ -384,20 +378,11 @@
                 <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
             </div>
             <div class="modal-body" style="padding:0">
-                <div class="mat-tabs">
-                    <button class="mat-tab active" data-mat-tab="materials"><i class="fas fa-layer-group"></i> Płyty</button>
-                    <button class="mat-tab" data-mat-tab="edges"><i class="fas fa-border-style"></i> Obrzeża</button>
-                </div>
+                <div class="mat-note"><i class="fas fa-border-style"></i> Obrzeże jest zawsze w kolorze płyty — w kolumnie „Obrzeże" ustawiasz tylko jego grubość (0 = płyta bez obrzeża).</div>
                 <div id="mat-tab-materials" class="mat-tab-content">
                     <div id="mat-list-materials" class="mat-list"></div>
                     <div class="mat-add-row">
                         <button class="btn-accent" id="btn-add-material"><i class="fas fa-plus"></i> Dodaj płytę</button>
-                    </div>
-                </div>
-                <div id="mat-tab-edges" class="mat-tab-content" style="display:none">
-                    <div id="mat-list-edges" class="mat-list"></div>
-                    <div class="mat-add-row">
-                        <button class="btn-accent" id="btn-add-edge"><i class="fas fa-plus"></i> Dodaj obrzeże</button>
                     </div>
                 </div>
             </div>

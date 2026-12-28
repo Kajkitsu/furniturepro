@@ -11,8 +11,9 @@ window.FP = window.FP || {};
     // Defaults taken from the user's own set (export "materialy_fp (2).json", 2026-11-22),
     // names and codes exactly as exported.
     // 'lam_bialy_18' and 'hdf_bialy_3' are referenced by the generators and the new-furniture
-    // form as fallbacks, so those ids must stay in the list. Edge bands have no such id:
-    // the default band is simply the first one (Store.defaultEdgeBand).
+    // form as fallbacks, so those ids must stay in the list.
+    // Edge bands are not a list of their own: a banded edge always gets the band matching its
+    // board — same colour, thickness from the board's `edgeThickness` (Store.edgeBandFor).
     // `grain: true` = wood decor: the grain direction matters when cutting (Export.grainLayout).
     const MATERIALS = [
         { id: 'lam_bialy_18',        name: 'EGGER W960 SM Biały klasyczny',   thickness: 18, color: '#F5F5F0', code: 'LAM_BIALY_18',      type: 'laminate' },
@@ -24,17 +25,12 @@ window.FP = window.FP || {};
         { id: 'mat_mrthddp6kmy3vrb4', name: 'Jodla zielona 18mm',             thickness: 18, color: '#007031', code: 'GREEN',             type: 'laminate' },
     ];
 
-    const EDGE_BANDS = [
-        { id: 'edge_bialy_04',        name: 'Biały 0.mmm',          thickness: 0.8, color: '#F5F5F0', code: 'BIALY_08' },
-        { id: 'edge_mwrpovz6eipkw5fb', name: 'Dąb Charleston 0.8mm', thickness: 0.8, color: '#8b4d32', code: 'NEW_EDGE' },
-        { id: 'edge_mwrpqd2tvxl9afgi', name: 'Dąb Corbridge 0.8',    thickness: 0.8, color: '#d4b98a', code: 'NEW_EDGE' },
-        { id: 'none',                 name: 'Brak',                 thickness: 0,   color: 'transparent', code: 'NONE' },   // must stay last
-    ];
+    // Band thickness of a board that does not say otherwise (mm)
+    const DEFAULT_EDGE_THICKNESS = 0.8;
 
     // Ids of the defaults above, captured before the lists can be edited at runtime.
-    // A project file stores only materials that are NOT in these sets.
+    // A project file stores only materials that are NOT in this set.
     const BUILTIN_MATERIAL_IDS = new Set(MATERIALS.map(m => m.id));
-    const BUILTIN_EDGE_BAND_IDS = new Set(EDGE_BANDS.map(e => e.id));
     // Built-in wood decors. A materials file saved before the `grain` field existed has no
     // flag at all, so for those ids the answer comes from here (Store.materialHasGrain).
     const BUILTIN_GRAIN_IDS = new Set(MATERIALS.filter(m => m.grain).map(m => m.id));
@@ -107,6 +103,21 @@ window.FP = window.FP || {};
         return true;
     }
 
+    // Projects saved before bands were tied to the board carried a band id on every edge
+    // ({ has, bandId }) and on the furniture. Only "is this edge banded" survives; an edge
+    // that pointed at no band ('none') was not banded.
+    function migrateFurniture(furniture) {
+        delete furniture.edgeBandId;
+        (furniture.elements || []).forEach(el => {
+            Object.keys(el.edges || {}).forEach(side => {
+                const edge = el.edges[side] || {};
+                const has = 'bandId' in edge ? !!(edge.has && edge.bandId && edge.bandId !== 'none') : !!edge.has;
+                el.edges[side] = { has };
+            });
+        });
+        return furniture;
+    }
+
     // Regeneration keeps hand-edited edges, so edge-only updates don't end the params stage.
     function isRegenSafe(updates) {
         return Object.keys(updates).every(k => k === 'edges');
@@ -117,7 +128,6 @@ window.FP = window.FP || {};
         // Getters
         getState()           { return _state; },
         getMaterials()       { return MATERIALS; },
-        getEdgeBands()       { return EDGE_BANDS; },
         getBracketTypes()    { return BRACKET_TYPES; },
         getMaterial(id)      { return MATERIALS.find(m => m.id === id); },
         // Does the board have a wood grain whose direction matters when cutting?
@@ -125,24 +135,27 @@ window.FP = window.FP || {};
             if (!mat) return false;
             return mat.grain !== undefined ? !!mat.grain : BUILTIN_GRAIN_IDS.has(mat.id);
         },
-        getEdgeBand(id)      { return EDGE_BANDS.find(e => e.id === id); },
 
-        // The band used when nothing else is chosen — the first real one on the list
-        defaultEdgeBand()    { return EDGE_BANDS.find(e => e.id !== 'none' && e.thickness > 0) || null; },
-        defaultEdgeBandId()  { const band = Store.defaultEdgeBand(); return band ? band.id : 'none'; },
-
-        // The band actually on an element edge ({ has, bandId }); null = edge not banded.
-        // An edge pointing at a band that was removed from the list gets the default band, so
-        // the 3D view, the cut size in the panel and the cutting list always agree.
-        resolveEdgeBand(edge) {
-            if (!edge || !edge.has || !edge.bandId || edge.bandId === 'none') return null;
-            return Store.getEdgeBand(edge.bandId) || Store.defaultEdgeBand();
+        // ─── Edge bands ───
+        // Band thickness used on this board (mm); 0 = the board is never banded
+        edgeThickness(mat) {
+            const t = mat ? parseFloat(mat.edgeThickness) : NaN;
+            return t >= 0 ? t : DEFAULT_EDGE_THICKNESS;
         },
 
-        // Band id to put on a newly banded edge of this furniture
-        edgeBandIdFor(furniture) {
-            const band = Store.resolveEdgeBand({ has: true, bandId: furniture && furniture.edgeBandId });
-            return band ? band.id : Store.defaultEdgeBandId();
+        // The band that goes on a board: always the board's own colour. null = none.
+        edgeBandFor(materialId) {
+            const mat = Store.getMaterial(materialId) || MATERIALS[0];
+            const thickness = Store.edgeThickness(mat);
+            if (!(thickness > 0)) return null;
+            return { id: 'edge_' + mat.id, name: mat.name, thickness, color: mat.color, code: mat.code };
+        },
+
+        // The band actually on one edge of an element; null = edge not banded.
+        // Shared by the 3D view, the cut size in the panel and the cutting list.
+        edgeBandOn(el, side) {
+            const edge = el && el.edges ? el.edges[side] : null;
+            return edge && edge.has ? Store.edgeBandFor(el.materialId) : null;
         },
 
         getActiveFurniture() {
@@ -384,17 +397,15 @@ window.FP = window.FP || {};
 
         // ─── Import / Export project ───
         exportProject() {
-            // Built-in materials/edge bands are not written to the file — only the ones
-            // the user added on top of the defaults.
+            // Built-in materials are not written to the file — only the ones the user added
+            // on top of the defaults.
             const customMaterials = MATERIALS.filter(m => !BUILTIN_MATERIAL_IDS.has(m.id));
-            const customEdgeBands = EDGE_BANDS.filter(e => !BUILTIN_EDGE_BAND_IDS.has(e.id));
             return JSON.stringify({
-                version: '2.0',
+                version: '2.1',
                 exportedAt: new Date().toISOString(),
                 project: _state.project,
                 furniture: _state.furniture,
                 customMaterials,
-                customEdgeBands,
             }, null, 2);
         },
 
@@ -404,23 +415,13 @@ window.FP = window.FP || {};
                 if (!data.furniture || !Array.isArray(data.furniture)) throw new Error('Brak danych mebli');
                 snapshot();
                 _state.project = data.project || { name: 'Import', room: '' };
-                _state.furniture = data.furniture;
+                _state.furniture = data.furniture.map(migrateFurniture);
                 _state.activeFurnitureId = _state.furniture[0]?.id || null;
                 _state.selectedElementId = null;
                 // Restore custom materials
                 if (Array.isArray(data.customMaterials)) {
                     data.customMaterials.forEach(m => {
                         if (!MATERIALS.find(x => x.id === m.id)) MATERIALS.push(m);
-                    });
-                }
-                // Restore custom edge bands (insert before 'none')
-                if (Array.isArray(data.customEdgeBands)) {
-                    const noneIdx = EDGE_BANDS.findIndex(e => e.id === 'none');
-                    data.customEdgeBands.forEach(e => {
-                        if (!EDGE_BANDS.find(x => x.id === e.id)) {
-                            if (noneIdx !== -1) EDGE_BANDS.splice(noneIdx, 0, e);
-                            else EDGE_BANDS.push(e);
-                        }
                     });
                 }
                 notify('import');
@@ -449,19 +450,6 @@ window.FP = window.FP || {};
             return id;
         },
 
-        findOrCreateEdgeBand(color, thickness) {
-            const normColor = color.toUpperCase();
-            const existing = EDGE_BANDS.find(e =>
-                e.id !== 'none' && e.color.toUpperCase() === normColor && Math.abs(e.thickness - thickness) < 0.01
-            );
-            if (existing) return existing.id;
-            const id = 'edge_custom_' + uid();
-            const name = 'Obrzeże ' + thickness + 'mm';
-            const code = 'EDGE_CUSTOM_' + uid().toUpperCase();
-            EDGE_BANDS.splice(EDGE_BANDS.length - 1, 0, { id, name, thickness, color, code });
-            return id;
-        },
-
         // ─── Full Materials CRUD ───
         addMaterial(m) {
             const id = m.id || ('mat_' + uid());
@@ -473,6 +461,7 @@ window.FP = window.FP || {};
                 code: m.code || ('MAT_' + uid().toUpperCase()),
                 type: m.type || 'laminate',
                 grain: !!m.grain,
+                edgeThickness: parseFloat(m.edgeThickness) >= 0 ? parseFloat(m.edgeThickness) : DEFAULT_EDGE_THICKNESS,
             };
             MATERIALS.push(entry);
             return id;
@@ -489,54 +478,23 @@ window.FP = window.FP || {};
             if (idx !== -1) MATERIALS.splice(idx, 1);
         },
 
-        // ─── Full Edge Bands CRUD ───
-        addEdgeBand(e) {
-            const id = e.id || ('edge_' + uid());
-            const entry = {
-                id,
-                name: e.name || 'Nowe obrzeże',
-                thickness: parseFloat(e.thickness) || 2,
-                color: e.color || '#CCCCCC',
-                code: e.code || ('EDGE_' + uid().toUpperCase()),
-            };
-            // Insert before 'none'
-            const noneIdx = EDGE_BANDS.findIndex(eb => eb.id === 'none');
-            if (noneIdx !== -1) EDGE_BANDS.splice(noneIdx, 0, entry);
-            else EDGE_BANDS.push(entry);
-            return id;
-        },
-
-        updateEdgeBand(id, updates) {
-            const e = EDGE_BANDS.find(e => e.id === id);
-            if (!e) return;
-            Object.assign(e, updates);
-        },
-
-        removeEdgeBand(id) {
-            if (id === 'none') return;
-            const idx = EDGE_BANDS.findIndex(e => e.id === id);
-            if (idx !== -1) EDGE_BANDS.splice(idx, 1);
-        },
-
         // ─── Export / Import Materials config ───
         exportMaterials() {
             return JSON.stringify({
-                version: '1.0',
+                version: '1.1',
                 exportedAt: new Date().toISOString(),
                 materials: MATERIALS,
-                edgeBands: EDGE_BANDS,
             }, null, 2);
         },
 
         importMaterials(json) {
             try {
                 const data = typeof json === 'string' ? JSON.parse(json) : json;
-                if (!Array.isArray(data.materials) || !Array.isArray(data.edgeBands))
+                // Older files also carry an `edgeBands` list — ignored, bands now follow the board
+                if (!Array.isArray(data.materials) || data.materials.length === 0)
                     throw new Error('Nieprawidłowy format pliku');
                 MATERIALS.length = 0;
                 data.materials.forEach(m => MATERIALS.push(m));
-                EDGE_BANDS.length = 0;
-                data.edgeBands.forEach(e => EDGE_BANDS.push(e));
                 return true;
             } catch(e) {
                 console.error('Import materials error:', e);
@@ -551,7 +509,6 @@ window.FP = window.FP || {};
 
     FP.Store = Store;
     FP.MATERIALS = MATERIALS;
-    FP.EDGE_BANDS = EDGE_BANDS;
     FP.BRACKET_TYPES = BRACKET_TYPES;
 
 })(window.FP);

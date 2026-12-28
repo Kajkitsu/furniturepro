@@ -5,7 +5,7 @@
 (function(FP) {
     'use strict';
 
-    const { Store, Models, Viewport, Gizmo, ContextMenu, Export, UI, MATERIALS, EDGE_BANDS } = FP;
+    const { Store, Models, Viewport, Gizmo, ContextMenu, Export, UI, MATERIALS } = FP;
 
     // ═══════════════════════════════════════════════════════
     // INITIALIZATION
@@ -70,14 +70,6 @@
         if (matSel) {
             matSel.innerHTML = MATERIALS.filter(m => m.type !== 'hdf').map(m =>
                 `<option value="${m.id}" ${m.id === 'lam_bialy_18' ? 'selected' : ''}>${m.name}</option>`
-            ).join('');
-        }
-
-        // Edge band select in new furniture form
-        const edgeSel = document.getElementById('nf-edge-band');
-        if (edgeSel) {
-            edgeSel.innerHTML = EDGE_BANDS.filter(e => e.id !== 'none').map(e =>
-                `<option value="${e.id}" ${e.id === Store.defaultEdgeBandId() ? 'selected' : ''}>${e.name} — ${e.code}</option>`
             ).join('');
         }
     }
@@ -532,7 +524,6 @@
         const materialThickness = mat?.thickness || 18;
 
         // ── Resolve edge band (user picks from dropdown) ──
-        const edgeBandId = document.getElementById('nf-edge-band')?.value || Store.defaultEdgeBandId();
 
         const params = {
             name:            document.getElementById('nf-name')?.value || 'Mebel',
@@ -540,7 +531,6 @@
             height:          parseInt(document.getElementById('nf-height')?.value) || 720,
             depth:           parseInt(document.getElementById('nf-depth')?.value) || 560,
             materialId:      materialId,
-            edgeBandId:      edgeBandId,
             thickness:       materialThickness,
             shelfCount:      parseInt(document.getElementById('nf-shelves')?.value) || 0,
             hasBack:         (document.getElementById('nf-back-material')?.value || 'hdf3') !== 'none',
@@ -608,23 +598,8 @@
         renderMaterialsLists();
         openModal('modal-materials');
 
-        // Tab switching
-        document.querySelectorAll('.mat-tab').forEach(btn => {
-            btn.onclick = () => {
-                document.querySelectorAll('.mat-tab').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                const tab = btn.dataset.matTab;
-                document.getElementById('mat-tab-materials').style.display = tab === 'materials' ? '' : 'none';
-                document.getElementById('mat-tab-edges').style.display = tab === 'edges' ? '' : 'none';
-            };
-        });
-
         document.getElementById('btn-add-material').onclick = () => {
             Store.addMaterial({ name: 'Nowa płyta', thickness: 18, color: '#CCCCCC', code: 'NEW_MAT', priceM2: 50 });
-            renderMaterialsLists();
-        };
-        document.getElementById('btn-add-edge').onclick = () => {
-            Store.addEdgeBand({ name: 'Nowe obrzeże', thickness: 2, color: '#CCCCCC', code: 'NEW_EDGE', priceM: 3 });
             renderMaterialsLists();
         };
 
@@ -654,6 +629,7 @@
                 <span>Kod</span>
                 <span>Typ</span>
                 <span title="Dekor drewniany: kierunek słojów ma znaczenie przy rozkroju">Słoje</span>
+                <span title="Grubość obrzeża tej płyty (mm). Obrzeże jest zawsze w kolorze płyty; 0 = bez obrzeża">Obrzeże</span>
                 <span></span>
             </div>`;
             const rows = Store.getMaterials().map(m => {
@@ -671,6 +647,7 @@
                     <label class="mat-check" title="Dekor drewniany: kierunek słojów ma znaczenie przy rozkroju">
                         <input type="checkbox" data-field="grain" data-id="${m.id}" ${Store.materialHasGrain(m) ? 'checked' : ''}>
                     </label>
+                    <input class="mat-input" type="number" value="${Store.edgeThickness(m)}" data-field="edgeThickness" data-id="${m.id}" min="0" max="5" step="0.1" title="Grubość obrzeża (mm); 0 = bez obrzeża">
                     <div class="mat-cell-actions">
                         <button class="mat-btn-del" data-del-mat="${m.id}" title="Usuń"><i class="fas fa-trash"></i></button>
                     </div>
@@ -703,50 +680,6 @@
             matContainer.querySelectorAll('[data-del-mat]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     Store.removeMaterial(btn.dataset.delMat);
-                    renderMaterialsLists();
-                });
-            });
-        }
-
-        // ── Edge Bands ──
-        const edgeContainer = document.getElementById('mat-list-edges');
-        if (edgeContainer) {
-            const header = `<div class="mat-list-header edges">
-                <span></span>
-                <span>Nazwa</span>
-                <span>Grub. (mm)</span>
-                <span>Kod</span>
-                <span></span>
-            </div>`;
-            const rows = Store.getEdgeBands().filter(e => e.id !== 'none').map(e => {
-                return `<div class="mat-list-row edges" data-edge-id="${e.id}">
-                    <input type="color" class="mat-swatch" value="${e.color === 'transparent' ? '#ffffff' : e.color}" data-field="color" data-id="${e.id}" title="Kolor">
-                    <input class="mat-input" type="text" value="${e.name}" data-field="name" data-id="${e.id}" placeholder="Nazwa">
-                    <input class="mat-input" type="number" value="${e.thickness}" data-field="thickness" data-id="${e.id}" min="0.1" max="5" step="0.1">
-                    <input class="mat-input" type="text" value="${e.code}" data-field="code" data-id="${e.id}" placeholder="Kod">
-                    <div class="mat-cell-actions">
-                        <button class="mat-btn-del" data-del-edge="${e.id}" title="Usuń"><i class="fas fa-trash"></i></button>
-                    </div>
-                </div>`;
-            }).join('');
-            edgeContainer.innerHTML = header + rows;
-
-            edgeContainer.querySelectorAll('input[data-field], select[data-field]').forEach(inp => {
-                inp.addEventListener('change', () => {
-                    const id = inp.dataset.id;
-                    const field = inp.dataset.field;
-                    let val = inp.type === 'number' ? parseFloat(inp.value) : inp.value;
-                    Store.updateEdgeBand(id, { [field]: val });
-                });
-                if (inp.type === 'color') {
-                    inp.addEventListener('input', () => { inp.style.backgroundColor = inp.value; });
-                    inp.style.backgroundColor = inp.value;
-                }
-            });
-
-            edgeContainer.querySelectorAll('[data-del-edge]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    Store.removeEdgeBand(btn.dataset.delEdge);
                     renderMaterialsLists();
                 });
             });

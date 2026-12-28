@@ -527,12 +527,12 @@
                     metalness: 0.0,
                 });
             }
-            // Same lookup as the cutting list: a band removed from the list falls back to the default one
-            const band = Store.resolveEdgeBand(edge);
+            // Same lookup as the cutting list; the band is always the colour of the board itself
+            const band = edge && edge.has ? Store.edgeBandFor(el.materialId) : null;
             if (band) {
-                // Edgebanded face — use edge band color
+                // Edgebanded face — same colour as the panel, slightly smoother
                 return new THREE.MeshStandardMaterial({
-                    color: hexToThreeColor(band.color),
+                    color: panelColor,
                     roughness: 0.45,
                     metalness: 0.0,
                 });

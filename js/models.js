@@ -5,35 +5,27 @@
 (function(FP) {
     'use strict';
 
-    const { Store, MATERIALS, EDGE_BANDS } = FP;
+    const { Store, MATERIALS } = FP;
 
     // ─── Default edge configuration ───
-    function defaultEdges(edgeBandId) {
+    // An edge is either banded or not ({ has }). The band itself is not chosen anywhere:
+    // it always matches the board — colour from the material, thickness from the material's
+    // "Obrzeże (mm)" field (Store.edgeBandFor).
+    function defaultEdges() {
         return {
-            front:  { has: true,  bandId: edgeBandId || Store.defaultEdgeBandId() },
-            back:   { has: false, bandId: 'none' },
-            left:   { has: false, bandId: 'none' },
-            right:  { has: false, bandId: 'none' },
+            front: { has: true },
+            back:  { has: false },
+            left:  { has: false },
+            right: { has: false },
         };
     }
 
-    function allEdges(edgeBandId) {
-        const id = edgeBandId || Store.defaultEdgeBandId();
-        return {
-            front: { has: true, bandId: id },
-            back:  { has: true, bandId: id },
-            left:  { has: true, bandId: id },
-            right: { has: true, bandId: id },
-        };
+    function allEdges() {
+        return { front: { has: true }, back: { has: true }, left: { has: true }, right: { has: true } };
     }
 
     function noEdges() {
-        return {
-            front: { has: false, bandId: 'none' },
-            back:  { has: false, bandId: 'none' },
-            left:  { has: false, bandId: 'none' },
-            right: { has: false, bandId: 'none' },
-        };
+        return { front: { has: false }, back: { has: false }, left: { has: false }, right: { has: false } };
     }
 
     // ─── Element geometry: single source of truth for 3D, validation and element ops ───
@@ -111,7 +103,7 @@
             rotZ:        opts.rotZ || 0,
             materialId:  opts.materialId || MATERIALS[0].id,
             color:       opts.color || mat.color,
-            edges:       opts.edges || defaultEdges(opts.edgeBandId),
+            edges:       opts.edges || defaultEdges(),
             grain:       opts.grain || 'R',         // R = wzdłuż długości, N = brak
             visible:     opts.visible !== undefined ? opts.visible : true,
             deleted:     false,
@@ -146,8 +138,7 @@
             x, y: o.y, z: 0,
             materialId: o.materialId,
             color: o.color,
-            edges: defaultEdges(o.edgeBandId),
-            edgeBandId: o.edgeBandId,
+            edges: defaultEdges(),
             grain: 'R',
             elementNumber: o.nextNumber(),
         }));
@@ -198,8 +189,7 @@
             x, y, z: g.frontD,
             materialId: p.materialId,
             color: g.mat.color,
-            edges: defaultEdges(p.edgeBandId),
-            edgeBandId: p.edgeBandId,
+            edges: defaultEdges(),
             grain: 'R',
             elementNumber: nextNumber(),
         }));
@@ -234,7 +224,7 @@
 
     // Cokół or maskownica dolna, maskownica górna, maskownice boczne
     function pushCarcassCovers(elements, p, g, nextNumber) {
-        const common = { materialId: p.materialId, color: g.mat.color, edgeBandId: p.edgeBandId, grain: 'R' };
+        const common = { materialId: p.materialId, color: g.mat.color, grain: 'R' };
         if (p.hasBaseboard) {
             if (p.baseboardType === 'cokol') {
                 // Cokół = vertical front kickboard (door-type: geoW=length, geoH=width, geoD=thickness)
@@ -253,7 +243,7 @@
                     name: 'Maskownica dolna', type: 'bottom',
                     length: p.width, width: p.depth, thickness: g.T,
                     x: 0, y: 0, z: 0,
-                    edges: defaultEdges(p.edgeBandId),
+                    edges: defaultEdges(),
                     elementNumber: nextNumber(),
                 }));
             }
@@ -264,14 +254,14 @@
                 name: 'Maskownica górna', type: 'top',
                 length: p.width, width: p.depth, thickness: g.T,
                 x: 0, y: p.height - g.T, z: 0,
-                edges: defaultEdges(p.edgeBandId),
+                edges: defaultEdges(),
                 elementNumber: nextNumber(),
             }));
         }
         addSideMasks(elements, {
             maskL: g.maskL, maskR: g.maskR, width: p.width, depth: p.depth, thickness: g.T,
             y: g.sideOffset, height: p.height - g.sideOffset - g.topOffset,
-            materialId: p.materialId, color: g.mat.color, edgeBandId: p.edgeBandId,
+            materialId: p.materialId, color: g.mat.color,
             nextNumber,
         });
     }
@@ -344,7 +334,6 @@
             height: 720,
             depth: 560,
             materialId: 'lam_bialy_18',
-            edgeBandId: Store.defaultEdgeBandId(),
             thickness: 18,
             shelfCount: 2,
             hasBack: true,
@@ -364,7 +353,7 @@
             dividerPos: 0,            // 'custom': clear width of the left compartment
             ...withoutUndefined(params),
         };
-        const { width, height, materialId, edgeBandId, shelfCount, backOffset, hasDoors, doorCount, doorGap } = p;
+        const { width, height, materialId, shelfCount, backOffset, hasDoors, doorCount, doorGap } = p;
         // With a shelf unit underneath, the cabinet is a complete carcass of its own standing
         // on top of it: raised by the unit's height (clear height + its bottom and top panel).
         const niche = Math.max(0, Number(nicheHeight) || 0);   // clear height of the open shelf unit, 0 = none
@@ -396,8 +385,7 @@
                 z: g.frontD,
                 materialId,
                 color: mat.color,
-                edges: defaultEdges(edgeBandId),
-                edgeBandId,
+                edges: defaultEdges(),
                 grain: 'R',
                 elementNumber: nextNumber(),
             }));
@@ -419,8 +407,7 @@
                     z: g.frontD + backOffset,
                     materialId,
                     color: mat.color,
-                    edges: defaultEdges(edgeBandId),
-                    edgeBandId,
+                    edges: defaultEdges(),
                     grain: 'R',
                     elementNumber: nextNumber(),
                 }));
@@ -450,8 +437,7 @@
                 z: 0,
                 materialId,
                 color: mat.color,
-                edgeBandId,
-                edges: allEdges(edgeBandId),
+                edges: allEdges(),
                 grain: 'R',
                 elementNumber: nextNumber(),
             })));
@@ -461,7 +447,7 @@
             name: p.name,
             type: 'cabinet',
             width, height, depth: p.depth,
-            materialId, edgeBandId, thickness: T,
+            materialId, thickness: T,
             hasBack: p.hasBack, backMaterial: p.backMaterial, backOffset, backInset: p.backInset,
             hasBaseboard: p.hasBaseboard,
             baseboardType: p.baseboardType || (p.hasBaseboard ? 'maskownica' : 'none'),
@@ -499,8 +485,7 @@
             x, y, z: 0,
             materialId: p.materialId,
             color: g.mat.color,
-            edges: defaultEdges(p.edgeBandId),
-            edgeBandId: p.edgeBandId,
+            edges: defaultEdges(),
             grain: 'R',
             elementNumber: nextNumber(),
             ...extra,
@@ -566,7 +551,6 @@
             height = 300,
             depth = 250,
             materialId = 'lam_bialy_18',
-            edgeBandId = Store.defaultEdgeBandId(),
             thickness = 18,
             shelfCount = 1,
             hasBack = false,
@@ -610,8 +594,8 @@
                 name: 'Dół', type: 'bottom',
                 length: innerW, width: panelD, thickness: T,
                 x: x0 + T, y: bottomOffset, z: 0,
-                materialId, color: mat.color, edgeBandId,
-                edges: defaultEdges(edgeBandId),
+                materialId, color: mat.color,
+                edges: defaultEdges(),
                 elementNumber: num++,
             }));
         }
@@ -622,8 +606,8 @@
                 name: 'Góra', type: 'top',
                 length: innerW, width: panelD, thickness: T,
                 x: x0 + T, y: height - T - topOffset, z: 0,
-                materialId, color: mat.color, edgeBandId,
-                edges: defaultEdges(edgeBandId),
+                materialId, color: mat.color,
+                edges: defaultEdges(),
                 elementNumber: num++,
             }));
         }
@@ -637,8 +621,8 @@
             name: 'Bok lewy', type: 'side_left',
             length: panelD, width: sideH, thickness: T,
             x: x0, y: sideY, z: 0,
-            materialId, color: mat.color, edgeBandId,
-            edges: defaultEdges(edgeBandId),
+            materialId, color: mat.color,
+            edges: defaultEdges(),
             elementNumber: num++,
         }));
 
@@ -647,8 +631,8 @@
             name: 'Bok prawy', type: 'side_right',
             length: panelD, width: sideH, thickness: T,
             x: x0 + cw - T, y: sideY, z: 0,
-            materialId, color: mat.color, edgeBandId,
-            edges: defaultEdges(edgeBandId),
+            materialId, color: mat.color,
+            edges: defaultEdges(),
             elementNumber: num++,
         }));
 
@@ -664,8 +648,8 @@
                     name: `Półka ${i + 1}`, type: 'shelf',
                     length: innerW, width: depth - backT - backOffset, thickness: T,
                     x: x0 + T, y: Math.round(sy), z: backOffset,
-                    materialId, color: mat.color, edgeBandId,
-                    edges: defaultEdges(edgeBandId),
+                    materialId, color: mat.color,
+                    edges: defaultEdges(),
                     elementNumber: num++,
                 }));
             }
@@ -699,7 +683,7 @@
                     name: 'Cokół', type: 'door',
                     length: innerW, width: bbH, thickness: T,
                     x: x0 + T, y: 0, z: 0,
-                    materialId, color: mat.color, edgeBandId,
+                    materialId, color: mat.color,
                     edges: noEdges(),
                     elementNumber: num++,
                 }));
@@ -708,8 +692,8 @@
                     name: 'Maskownica dolna', type: 'bottom',
                     length: width, width: depth, thickness: T,
                     x: 0, y: 0, z: 0,
-                    materialId, color: mat.color, edgeBandId,
-                    edges: defaultEdges(edgeBandId),
+                    materialId, color: mat.color,
+                    edges: defaultEdges(),
                     elementNumber: num++,
                 }));
             }
@@ -721,8 +705,8 @@
                 name: 'Maskownica górna', type: 'top',
                 length: width, width: depth, thickness: T,
                 x: 0, y: height - T, z: 0,
-                materialId, color: mat.color, edgeBandId,
-                edges: defaultEdges(edgeBandId),
+                materialId, color: mat.color,
+                edges: defaultEdges(),
                 elementNumber: num++,
             }));
         }
@@ -731,14 +715,14 @@
         addSideMasks(elements, {
             maskL, maskR, width, depth, thickness: T,
             y: sideY, height: sideH,
-            materialId, color: mat.color, edgeBandId,
+            materialId, color: mat.color,
             nextNumber: () => num++,
         });
 
         return {
             name, type: 'shelf',
             width, height, depth,
-            materialId, edgeBandId, thickness,
+            materialId, thickness,
             hasBack, backMaterial, backOffset, backInset,
             hasBaseboard: baseboardType !== 'none',
             baseboardType,
@@ -776,9 +760,9 @@
     //   o.front       { x, y, z, w, h }      o.box   { x, y, z, w, d, h }
     function pushDrawer(elements, o) {
         const { k, T, front, box } = o;
-        const band = { has: true, bandId: o.edgeBandId };
+        const band = { has: true };
         const part = (opts) => {
-            const el = createElement({ materialId: o.materialId, color: o.color, edgeBandId: o.edgeBandId, grain: 'R', elementNumber: o.nextNumber(), ...opts });
+            const el = createElement({ materialId: o.materialId, color: o.color, grain: 'R', elementNumber: o.nextNumber(), ...opts });
             el.drawer = k;
             elements.push(el);
         };
@@ -787,7 +771,7 @@
             name: `Czoło szuflady ${k}`, type: 'drawer_front',
             length: front.w, width: front.h, thickness: T,
             x: front.x, y: front.y, z: front.z,
-            edges: allEdges(o.edgeBandId),
+            edges: allEdges(),
             notes: `Szuflada ${k}`,
         });
         // Sides run the full depth; only their top edge is visible
@@ -827,7 +811,6 @@
             height: 720,
             depth: 500,
             materialId: 'lam_bialy_18',
-            edgeBandId: Store.defaultEdgeBandId(),
             thickness: 18,
             drawerCount: 3,
             slideClearance: 13,       // per side: 12.7 mm ball-bearing slide
@@ -894,7 +877,7 @@
         const L = drawerLayout(params);
         const { p, g } = L;
         const { T, mat } = g;
-        const { materialId, edgeBandId } = p;
+        const { materialId } = p;
         const elements = [];
         let num = 1;
         const nextNumber = () => num++;
@@ -911,7 +894,7 @@
 
         for (let k = 1; k <= L.n; k++) {
             pushDrawer(elements, {
-                k, T, materialId, color: mat.color, edgeBandId, nextNumber, slideNote,
+                k, T, materialId, color: mat.color, nextNumber, slideNote,
                 front: { x: L.frontX, y: L.frontYs[k - 1], z: 0, w: L.frontW, h: L.frontH },
                 box: { x: L.boxX, y: L.boxYs[k - 1], z: L.boxZ, w: boxW, d: boxD, h: boxH },
             });
@@ -920,7 +903,7 @@
         return {
             name: p.name, type: 'drawer_unit',
             width: p.width, height: p.height, depth: p.depth,
-            materialId, edgeBandId, thickness: T,
+            materialId, thickness: T,
             hasBack: p.hasBack, backMaterial: p.backMaterial, backOffset: 0, backInset: p.backInset,
             hasBaseboard: p.hasBaseboard,
             baseboardType: p.baseboardType || (p.hasBaseboard ? 'maskownica' : 'none'),
@@ -950,7 +933,6 @@
             height: 550,
             depth: 400,
             materialId: 'lam_bialy_18',
-            edgeBandId: Store.defaultEdgeBandId(),
             thickness: 18,
             drawerFrontH: 140,        // height of the drawer front
             slideClearance: 13,       // per side: 12.7 mm ball-bearing slide
@@ -1005,7 +987,7 @@
         const L = nightstandLayout(params);
         const { p, g } = L;
         const { T, mat } = g;
-        const { materialId, edgeBandId } = p;
+        const { materialId } = p;
         const elements = [];
         let num = 1;
         const nextNumber = () => num++;
@@ -1018,7 +1000,7 @@
             length: g.innerW, width, thickness: T,
             x: g.x0 + T, y, z,
             materialId, color: mat.color,
-            edges: defaultEdges(edgeBandId), edgeBandId,
+            edges: defaultEdges(),
             grain: 'R',
             elementNumber: nextNumber(),
         }));
@@ -1036,7 +1018,7 @@
 
         // Keep the geometry drawable even when validation will reject the layout
         pushDrawer(elements, {
-            k: 1, T, materialId, color: mat.color, edgeBandId, nextNumber,
+            k: 1, T, materialId, color: mat.color, nextNumber,
             slideNote: L.slideLength ? `Prowadnica kulkowa ${L.slideLength} mm` : 'Brak pasującej prowadnicy',
             front: { x: L.frontX, y: L.frontY, z: 0, w: Math.max(L.frontW, 10), h: Math.max(L.frontH, 10) },
             box: { x: L.boxX, y: L.boxY, z: L.boxZ, w: Math.max(L.boxW, 2 * T + 10), d: Math.max(L.boxD, 2 * T + 10), h: Math.max(L.boxH, 10) },
@@ -1045,7 +1027,7 @@
         return {
             name: p.name, type: 'nightstand',
             width: p.width, height: p.height, depth: p.depth,
-            materialId, edgeBandId, thickness: T,
+            materialId, thickness: T,
             hasBack: p.hasBack, backMaterial: p.backMaterial, backOffset: p.backOffset, backInset: p.backInset,
             hasBaseboard: p.hasBaseboard,
             baseboardType: p.baseboardType || (p.hasBaseboard ? 'maskownica' : 'none'),
@@ -1086,7 +1068,6 @@
             width = 800,
             height = 400,
             materialId = 'lam_bialy_18',
-            edgeBandId = Store.defaultEdgeBandId(),
             thickness = 18,
         } = params;
 
@@ -1100,8 +1081,8 @@
             width: height,
             thickness: thickness,
             x: 0, y: 0, z: 0,
-            materialId, color: mat.color, edgeBandId,
-            edges: allEdges(edgeBandId),
+            materialId, color: mat.color,
+            edges: allEdges(),
             grain: 'R',
             elementNumber: 1,
         }));
@@ -1109,7 +1090,7 @@
         return {
             name, type: 'panel',
             width, height, depth: thickness,
-            materialId, edgeBandId, thickness,
+            materialId, thickness,
             hasBack: false, backMaterial: 'hdf3', backOffset: 0,
             hasBaseboard: false, baseboardHeight: 0,
             shelfCount: 0,
@@ -1120,31 +1101,74 @@
     // ═══════════════════════════════════════════════════════
     // Collisions
     // ═══════════════════════════════════════════════════════
-    // Pairs of carcass elements whose boxes overlap by more than 1 mm (touching is fine).
+    // Pairs of carcass elements whose boxes overlap (touching is fine): [a, b, depth], where
+    // depth = how far they reach into each other, in mm. Even 1 mm counts — a board made
+    // 1 mm too long on each side does not fit its opening.
     // `override` replaces the element with the same id — used to check a change that is
     // still being dragged and not yet in the Store.
     const COLLISION_TYPES = new Set(['side_left', 'side_right', 'top', 'bottom', 'shelf', 'back_panel',
         'divider', 'door', 'drawer_front', 'drawer_side', 'drawer_back', 'drawer_bottom']);
-    const COLLISION_EPS = 1;
+    const COLLISION_EPS = 0.05;   // mm — only rounding noise is ignored
 
     function findCollisions(furniture, override) {
         const els = furniture.elements
             .map(e => (override && e.id === override.id ? override : e))
             .filter(e => !e.deleted && e.visible && COLLISION_TYPES.has(e.type));
         const boxes = els.map(elementBox);
-        const overlaps = (a, b, axis) => {
-            const s = 's' + axis;
-            return Math.min(a[axis] + a[s], b[axis] + b[s]) - Math.max(a[axis], b[axis]) > COLLISION_EPS;
-        };
         const pairs = [];
         for (let i = 0; i < els.length; i++) {
             for (let j = i + 1; j < els.length; j++) {
-                if (overlaps(boxes[i], boxes[j], 'x') && overlaps(boxes[i], boxes[j], 'y') && overlaps(boxes[i], boxes[j], 'z')) {
-                    pairs.push([els[i], els[j]]);
-                }
+                const depth = Math.min(...AXES.map(axis => axisOverlap(boxes[i], boxes[j], axis)));
+                if (depth > COLLISION_EPS) pairs.push([els[i], els[j], round1(depth)]);
             }
         }
         return pairs;
+    }
+
+    const AXES = ['x', 'y', 'z'];
+    // How much two boxes share along one axis; negative = the gap between them
+    function axisOverlap(a, b, axis) {
+        const s = 's' + axis;
+        return Math.min(a[axis] + a[s], b[axis] + b[s]) - Math.max(a[axis], b[axis]);
+    }
+
+    // Narrow gaps: two fixed boards that face each other but stop less than GAP_WARN mm
+    // short of touching — typically a board added by hand that was not pulled all the way to
+    // its neighbour. Returns [{ a, b, gap, axis }].
+    // Left out on purpose: doors and drawer parts (they need their clearances), thin HDF
+    // backs (cut smaller than the carcass by design) and the kerf between two parts of a
+    // split board.
+    const GAP_WARN = 10;          // mm
+    const GAP_MIN_FACING = 5;     // mm the boards must share on both other axes to "face" each other
+    const GAP_MOVING_TYPES = new Set(['door', 'drawer_front', 'drawer_side', 'drawer_back', 'drawer_bottom']);
+    const GAP_AXIS_LABEL = { x: 'w poziomie', y: 'w pionie', z: 'w głąb' };
+
+    function findNarrowGaps(furniture) {
+        const els = furniture.elements.filter(e => !e.deleted && e.visible
+            && !GAP_MOVING_TYPES.has(e.type)
+            && !(e.type === 'back_panel' && e.thickness < 10));
+        const boxes = els.map(elementBox);
+        // Is the face of `el` looking along `axis` (toward + or −) an edge made by the split tool?
+        const isCutFace = (el, axis, positive) => {
+            const side = faceSides(el.type)[AXES.indexOf(axis) * 2 + (positive ? 0 : 1)];
+            return !!side && (el.cutEdges || []).includes(side);
+        };
+        const gaps = [];
+        for (let i = 0; i < els.length; i++) {
+            for (let j = i + 1; j < els.length; j++) {
+                const over = AXES.map(axis => axisOverlap(boxes[i], boxes[j], axis));
+                const apart = AXES.filter((axis, k) => over[k] < -COLLISION_EPS);
+                if (apart.length !== 1) continue;                      // touching, overlapping or diagonal
+                const axis = apart[0];
+                const gap = -over[AXES.indexOf(axis)];
+                if (gap >= GAP_WARN) continue;
+                if (AXES.some((other, k) => other !== axis && over[k] < GAP_MIN_FACING)) continue;
+                const iFirst = boxes[i][axis] < boxes[j][axis];        // which one sits lower on the axis
+                if (isCutFace(els[i], axis, iFirst) && isCutFace(els[j], axis, !iFirst)) continue;
+                gaps.push({ a: els[i], b: els[j], gap: round1(gap), axis });
+            }
+        }
+        return gaps;
     }
 
     // Elements reaching outside the furniture's own width × height × depth, e.g. a door made
@@ -1265,8 +1289,13 @@
         }
 
         // 3D collisions between elements
-        findCollisions(furniture).forEach(([a, b]) => {
-            errors.push(`Kolizja 3D: "${a.name}" i "${b.name}" nachodzą na siebie`);
+        findCollisions(furniture).forEach(([a, b, depth]) => {
+            errors.push(`Kolizja 3D: "${a.name}" i "${b.name}" nachodzą na siebie o ${depth} mm`);
+        });
+
+        // Boards that stop just short of a neighbour (not pulled all the way)
+        findNarrowGaps(furniture).forEach(({ a, b, gap, axis }) => {
+            warnings.push(`Szczelina ${gap} mm ${GAP_AXIS_LABEL[axis]} między "${a.name}" i "${b.name}" — poniżej ${GAP_WARN} mm, płyta niedociągnięta?`);
         });
 
         // Elements sticking out of the furniture's outline (too long doors, moved panels)
@@ -1297,7 +1326,6 @@
             height: furniture.height,
             depth: furniture.depth,
             materialId: furniture.materialId,
-            edgeBandId: furniture.edgeBandId,
             thickness: furniture.thickness,
             shelfCount: furniture.shelfCount || 0,
             hasBack: furniture.hasBack,
@@ -1354,6 +1382,7 @@
         generateNicheCabinet,
         cabinetLayout,
         findOutsideOutline,
+        findNarrowGaps,
         nicheLayout,
         isCabinetType,
         generateDrawerUnit,

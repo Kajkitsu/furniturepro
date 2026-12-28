@@ -763,6 +763,10 @@ input:focus, select:focus, textarea:focus { outline: none; }
 .cl-flag.warn { color: var(--warn); }
 .cl-flag.danger { color: var(--danger); }
 .mat-check { display: flex; justify-content: center; cursor: pointer; }
+.mat-note { padding: 10px 16px; font-size: 12px; color: var(--text2); border-bottom: 1px solid var(--border); }
+.mat-note i { margin-right: 6px; color: var(--text3); }
+.prop-section-hint { margin-left: auto; font-size: 10px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text3); }
+label.edge-item { cursor: pointer; }
 .prop-grain-note {
     margin-top: 6px; padding: 6px 8px; border-radius: 5px;
     font-size: 11px; line-height: 1.4;
@@ -844,25 +848,6 @@ input:focus, select:focus, textarea:focus { outline: none; }
 }
 
 /* ═══ MATERIALS MODAL ═══ */
-.mat-tabs {
-    display: flex;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-secondary);
-    padding: 0 16px;
-}
-.mat-tab {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    font: 500 13px/1 var(--font);
-    padding: 12px 20px;
-    cursor: pointer;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
-    transition: color 0.15s, border-color 0.15s;
-}
-.mat-tab:hover { color: var(--text); }
-.mat-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
 .mat-tab-content { padding: 12px 0; }
 .mat-list { width: 100%; border-collapse: collapse; }
 .mat-list-header, .mat-list-row {
@@ -872,7 +857,7 @@ input:focus, select:focus, textarea:focus { outline: none; }
     gap: 8px;
 }
 .mat-list-header {
-    grid-template-columns: 32px 1fr 80px 110px 90px 44px 70px;
+    grid-template-columns: 32px 1fr 80px 110px 90px 44px 70px 70px;
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
@@ -882,7 +867,7 @@ input:focus, select:focus, textarea:focus { outline: none; }
     padding-bottom: 8px;
 }
 .mat-list-row {
-    grid-template-columns: 32px 1fr 80px 110px 90px 44px 70px;
+    grid-template-columns: 32px 1fr 80px 110px 90px 44px 70px 70px;
     border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,0.05));
     font-size: 13px;
 }

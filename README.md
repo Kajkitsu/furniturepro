@@ -68,7 +68,7 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 ### Edycja szczegółowa
 - ✅ Edycja każdego elementu osobno (wymiary, pozycja, materiał, kolor)
 - ✅ Obrzeża na poszczególnych krawędziach (przód, tył, lewo, prawo)
-- ✅ Grubość i kod obrzeża per krawędź
+- ✅ Obrzeże zawsze w kolorze płyty — przy krawędzi wybiera się tylko, czy jest oklejona
 - ✅ Dodawanie / usuwanie półek
 - ✅ Usuwanie wybranych elementów
 - ✅ Zmiana materiału i koloru pojedynczego elementu
@@ -99,7 +99,7 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 - ✅ **Menu kontekstowe** — prawy klik na elemencie (także na liście elementów) lub w tło; przeciągnięcie prawym przyciskiem nadal przesuwa kamerę
 - ✅ **Przesuń (M)** — strzałki osi X/Y/Z ciągnięte myszą, skok 1 mm (Shift = 10 mm)
 - ✅ **Zmień rozmiar (S)** — uchwyty na krawędziach; wymiar przyciąga do pełnych centymetrów (Shift = 1 mm), przeciwna strona stoi w miejscu (Ctrl = symetrycznie)
-- ✅ **Kolizje na czerwono** — elementy, które na siebie nachodzą, są malowane na czerwono, także na żywo w trakcie przeciągania; sprawdzane są też drzwi i przegrody
+- ✅ **Kolizje na czerwono** — elementy, które na siebie nachodzą, są malowane na czerwono, także na żywo w trakcie przeciągania; sprawdzane są też drzwi i przegrody. Liczy się każde nachodzenie, także o 1 mm (błąd podaje, o ile)
 - ✅ Ostrzeżenie, gdy element wystaje poza obrys mebla (np. za długie drzwi, które nie mają się z czym zderzyć)
 - ✅ **Krawędzie bez obrzeża** pokazują przekrój płyty wiórowej w rzeczywistej skali, więc od razu widać, co nie jest oklejone
 - ✅ **Podziel płytę (C)** — płaszczyzna cięcia, pozycja, szczelina, opcjonalne oklejenie krawędzi cięcia; podział jest widoczny jako szew, a w widoku rozstrzelonym części się rozsuwają
@@ -148,13 +148,14 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 
 ### Presety materiałów i obrzeży
 - ✅ 12 predefiniowanych materiałów (laminaty, HDF, płyta wiórowa)
-- ✅ 11 predefiniowanych obrzeży (różne grubości i kolory)
+- ✅ Obrzeże nie jest osobną listą: ma kolor płyty, a jego grubość to pole „Obrzeże" przy płycie (domyślnie 0,8 mm; 0 = płyta bez obrzeża)
 - ✅ Ceny za m² i za metr bieżący
 - ✅ Szybki wybór z dropdowna
 
 ### Walidacje
 - ✅ Blokowanie niemożliwych wymiarów (min/max)
-- ✅ Ostrzeganie przy kolizjach półek
+- ✅ Błąd „Kolizja 3D" przy każdym nachodzeniu elementów na siebie (od 0,05 mm), z podaną głębokością
+- ✅ Ostrzeżenie o szczelinie poniżej 10 mm między płytami, które stoją naprzeciw siebie (np. wstawiona ręcznie płyta niedociągnięta do sąsiedniej). Nie dotyczy drzwi, szuflad, pleców HDF i szczeliny po narzędziu „Podziel płytę"
 - ✅ Ostrzeganie gdy półka nie mieści się w bryle
 - ✅ Ostrzeganie przy zbyt niskim czole szuflady
 - ✅ Ostrzeganie przy ekstremalnych wymiarach
@@ -193,7 +194,7 @@ FurniturePro/
 
 #### Furniture
 ```
-{ id, name, type, width, height, depth, materialId, edgeBandId, thickness,
+{ id, name, type, width, height, depth, materialId, thickness,
   hasBack, backMaterial, backOffset, hasBaseboard, baseboardHeight,
   shelfCount, drawerCount, elements[], brackets[], locked, version, createdAt }
 ```
@@ -207,18 +208,14 @@ FurniturePro/
 
 #### Edge (per krawędź)
 ```
-{ has: boolean, bandId: string }
+{ has: boolean }
 ```
 
 #### Material
 ```
-{ id, name, thickness, color, code, type, priceM2 }
+{ id, name, thickness, color, code, type, grain, edgeThickness }
 ```
 
-#### EdgeBand
-```
-{ id, name, thickness, color, code, priceM }
-```
 
 ### Typy mebli
 | Typ | Opis | Generator |
@@ -300,17 +297,11 @@ Kod materiału; Usłojenie; Info 1; Info 2
 | Jodla zielona 18mm | 18 | GREEN |
 
 ### Obrzeża
-| Nazwa | Grubość | Kod |
-|-------|---------|-----|
-| Biały 0.mmm | 0.8 | BIALY_08 |
-| Dąb Charleston 0.8mm | 0.8 | NEW_EDGE |
-| Dąb Corbridge 0.8 | 0.8 | NEW_EDGE |
+Obrzeże zawsze odpowiada płycie: ma jej kolor, a grubość bierze z pola „Obrzeże" danej płyty (domyślnie 0,8 mm). Na liście formatek i w podsumowaniu jest więc jeden wiersz obrzeża na materiał.
 
-Obrzeża są rozróżniane po identyfikatorze, nie po kodzie, więc dwa obrzeża z tym samym kodem mają osobne wiersze na liście formatek i w podsumowaniu.
+Projekty zapisane wcześniej, z osobnym obrzeżem na każdej krawędzi, są przy wczytaniu upraszczane: zostaje tylko informacja, czy krawędź jest oklejona.
 
-Pierwsze obrzeże z listy jest domyślne. Krawędź wskazująca na obrzeże usunięte z listy jest rysowana i liczona jak obrzeże domyślne — tak samo w widoku 3D, w panelu elementu i na liście formatek.
-
-Listy domyślne są w `js/store.js` (`MATERIALS`, `EDGE_BANDS`).
+Lista domyślna jest w `js/store.js` (`MATERIALS`).
 
 ---
 

@@ -5,7 +5,7 @@
 (function(FP) {
     'use strict';
 
-    const { Store, MATERIALS, EDGE_BANDS } = FP;
+    const { Store, MATERIALS } = FP;
 
     // ─── Grain vs. sheet size ───
     // On a wood decor the grain runs along the sheet, and the sheet is only about 2 m wide,
@@ -55,11 +55,9 @@
                 const edges = el.edges || {};
 
                 const getEdgeBand = (side) => {
-                    // Same lookup as the 3D view and the properties panel: a band removed
-                    // from the list falls back to the default one (Store.resolveEdgeBand)
-                    // `id` tells bands apart; `code` is only a label and several bands may share
-                    // it (every newly added band starts as "NEW_EDGE")
-                    const band = Store.resolveEdgeBand(edges[side]);
+                    // Same lookup as the 3D view and the properties panel: the band always
+                    // matches the board (Store.edgeBandOn), so there is one band per material
+                    const band = Store.edgeBandOn(el, side);
                     if (!band || band.thickness === 0) return { has: false, id: 'none', name: '', thickness: 0, code: 'NONE', color: '' };
                     return { has: true, id: band.id, name: band.name, thickness: band.thickness, code: band.code, color: band.color };
                 };

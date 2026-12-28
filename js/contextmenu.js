@@ -180,9 +180,7 @@
     function setEdges(furniture, el, changes) {
         const edges = Store.deepClone(el.edges);
         Object.keys(changes).forEach(side => {
-            edges[side] = changes[side]
-                ? { has: true, bandId: Store.edgeBandIdFor(furniture) }
-                : { has: false, bandId: 'none' };
+            edges[side] = { has: !!changes[side] };
         });
         Store.updateElement(furniture.id, el.id, { edges });
     }

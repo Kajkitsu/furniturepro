@@ -523,7 +523,7 @@
             along: split.along,
             at: split.at,
             gap: split.gap,
-            bandId: split.band ? Store.edgeBandIdFor(ctx.furniture) : null,
+            band: split.band,
         });
         if (!res) {
             FP.UI.notify(`Każda część musi mieć co najmniej ${Ops.MIN_SIZE} mm`, 'error');

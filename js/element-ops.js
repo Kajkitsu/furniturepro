@@ -12,7 +12,7 @@
     const MIN_SIZE = 10;                      // mm — smallest formatka dimension we allow
     const ALIGN_EPS = 0.5;                    // mm — tolerance when matching split parts
     const FACE_INDEX = { x: 0, y: 2, z: 4 };  // index of the +axis face in BoxGeometry order
-    const NO_EDGE = { has: false, bandId: 'none' };
+    const NO_EDGE = { has: false };
 
     function round1(v) {
         return Math.round(v * 10) / 10;
@@ -67,9 +67,7 @@
 
         const axis = Models.elementAxes(el.type)[along];
         const sides = edgeSidesOnAxis(el.type, along);
-        const cutEdge = opts.bandId && opts.bandId !== 'none'
-            ? { has: true, bandId: opts.bandId }
-            : NO_EDGE;
+        const cutEdge = opts.band ? { has: true } : NO_EDGE;
         const withCut = (side) => Array.from(new Set([...(el.cutEdges || []), side]));
 
         const a = Store.deepClone(el);
@@ -221,7 +219,6 @@
                 z: frontD + setback,
                 materialId: furniture.materialId,
                 color: Store.getMaterial(furniture.materialId)?.color || '#CCC',
-                edgeBandId: furniture.edgeBandId,
             });
         }
         shelf.y = clampedY;

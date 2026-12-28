@@ -5,9 +5,11 @@
 (function(FP) {
     'use strict';
 
-    const { Store, Models, Ops, Export, MATERIALS, EDGE_BANDS } = FP;
+    const { Store, Models, Ops, Export, MATERIALS } = FP;
 
     // ─── Notification system ───
+    const MAX_VALIDATION_TOASTS = 3;   // more than that at once only covers the screen
+
     function notify(message, type = 'info') {
         const container = document.getElementById('notifications');
         if (!container) return;
@@ -208,7 +210,7 @@
         </div>`;
 
         // ── Material ──
-        const edgeBand = Store.resolveEdgeBand({ has: true, bandId: furniture.edgeBandId });
+        const edgeBand = Store.edgeBandFor(furniture.materialId);
         html += `<div class="prop-section">
             <div class="prop-section-title"><i class="fas fa-palette"></i> Materiał</div>
             <div class="prop-row">
@@ -225,7 +227,7 @@
             </div>
             <div class="prop-row">
                 <span class="prop-label">Obrzeże</span>
-                <span class="prop-value" style="font-size:12px">${edgeBand ? edgeBand.name : '—'} (kolor = płyta)</span>
+                <span class="prop-value" style="font-size:12px" title="Obrzeże jest zawsze w kolorze płyty; grubość ustawia się w Materiałach">${edgeBand ? `${edgeBand.thickness} mm, w kolorze płyty` : 'brak (0 mm)'}</span>
             </div>
         </div>`;
 
@@ -558,10 +560,6 @@
                     const newMat = Store.getMaterial(val);
                     if (newMat) {
                         updates.thickness = newMat.thickness;
-                        // Auto-match edge band color to new material
-                        const currentEdge = Store.resolveEdgeBand({ has: true, bandId: furniture.edgeBandId });
-                        const edgeThickness = currentEdge ? currentEdge.thickness : 2;
-                        updates.edgeBandId = Store.findOrCreateEdgeBand(newMat.color, edgeThickness);
                     }
                 }
 
@@ -573,7 +571,7 @@
                 Store.updateFurniture(furniture.id, updates);
 
                 // Regenerate geometry for structural changes
-                const structural = ['width', 'height', 'depth', 'thickness', 'materialId', 'edgeBandId',
+                const structural = ['width', 'height', 'depth', 'thickness', 'materialId',
                     'shelfCount', 'hasBack', 'backMaterial', 'backOffset', 'backInset', 'hasBaseboard', 'baseboardType', 'baseboardHeight', 'topOption', 'sideOption', 'nicheHeight',
                     'divider', 'dividerPos', 'shelfCountRight', 'doorLeftWidth',
                     'drawerCount', 'slideClearance', 'drawerFrontH', 'hasTop', 'hasBottom', 'hasDoors', 'doorCount', 'doorGap'];
@@ -686,7 +684,7 @@
         // ── Dimensions ──
         // Thickness of the band on one edge — the same lookup the cutting list uses
         const _edgeT = (side) => {
-            const band = Store.resolveEdgeBand((el.edges || {})[side]);
+            const band = Store.edgeBandOn(el, side);
             return band ? band.thickness : 0;
         };
         // Bands at the ends of a dimension shorten its cut size (same rule as the cutting list)
@@ -783,20 +781,20 @@
         </div>`;
 
         // ── Edge bands ──
+        // An edge is only on or off: the band always matches the board (colour and thickness)
+        const elBand = Store.edgeBandFor(el.materialId);
         const renderEdge = (side, label) => {
-            const edge = el.edges[side] || { has: false, bandId: 'none' };
-            const shownBand = Store.resolveEdgeBand(edge);   // also covers a band removed from the list
-            return `<div class="edge-item ${edge.has ? 'active' : ''}" data-edge-side="${side}">
+            const edge = el.edges[side] || { has: false };
+            return `<label class="edge-item ${edge.has ? 'active' : ''}" data-edge-side="${side}">
                 <input type="checkbox" ${edge.has ? 'checked' : ''} data-edge-toggle="${side}">
                 <span class="edge-item-label">${label}</span>
-                ${edge.has ? `<select class="prop-input" style="flex:1;padding:2px 4px;font-size:10px" data-edge-band="${side}">
-                    ${EDGE_BANDS.filter(e => e.id !== 'none').map(e => `<option value="${e.id}" ${shownBand && e.id === shownBand.id ? 'selected' : ''}>${e.name}</option>`).join('')}
-                </select>` : ''}
-            </div>`;
+            </label>`;
         };
 
         html += `<div class="prop-section">
-            <div class="prop-section-title"><i class="fas fa-border-style"></i> Obrzeża</div>
+            <div class="prop-section-title"><i class="fas fa-border-style"></i> Obrzeża
+                <span class="prop-section-hint">${elBand ? `${elBand.thickness} mm, w kolorze płyty` : 'płyta bez obrzeża (0 mm)'}</span>
+            </div>
             <div class="edge-grid">
                 ${renderEdge('front', 'Przód')}
                 ${renderEdge('back', 'Tył')}
@@ -860,19 +858,7 @@
             cb.addEventListener('change', () => {
                 const side = cb.dataset.edgeToggle;
                 const newEdges = JSON.parse(JSON.stringify(el.edges));
-                newEdges[side].has = cb.checked;
-                if (!cb.checked) newEdges[side].bandId = 'none';
-                else newEdges[side].bandId = Store.edgeBandIdFor(furniture);
-                Store.updateElement(furniture.id, el.id, { edges: newEdges });
-            });
-        });
-
-        // Edge band selects
-        body.querySelectorAll('[data-edge-band]').forEach(sel => {
-            sel.addEventListener('change', () => {
-                const side = sel.dataset.edgeBand;
-                const newEdges = JSON.parse(JSON.stringify(el.edges));
-                newEdges[side].bandId = sel.value;
+                newEdges[side] = { has: cb.checked };
                 Store.updateElement(furniture.id, el.id, { edges: newEdges });
             });
         });
@@ -949,12 +935,24 @@
                 const v = Models.validateFurniture(active);
                 const key = active.id + ':' + v.errors.join('|') + '~' + v.warnings.join('|');
                 if (key !== refreshAll._lastValidationKey) {
+                    // Only what is new since the last look at this furniture, and at most
+                    // MAX_VALIDATION_TOASTS of it — the full list is always in the furniture panel
+                    const seen = refreshAll._lastValidationFor === active.id ? refreshAll._lastValidationSet : new Set();
+                    const fresh = [
+                        ...v.errors.filter(m => !seen.has(m)).map(m => [m, 'error']),
+                        ...v.warnings.filter(m => !seen.has(m)).map(m => [m, 'warn']),
+                    ];
+                    fresh.slice(0, MAX_VALIDATION_TOASTS).forEach(([m, type]) => notify(m, type));
+                    if (fresh.length > MAX_VALIDATION_TOASTS) {
+                        notify(`…i jeszcze ${fresh.length - MAX_VALIDATION_TOASTS} — pełna lista w panelu mebla`, fresh.some(([, t]) => t === 'error') ? 'error' : 'warn');
+                    }
                     refreshAll._lastValidationKey = key;
-                    v.errors.forEach(e => notify(e, 'error'));
-                    v.warnings.forEach(w => notify(w, 'warn'));
+                    refreshAll._lastValidationFor = active.id;
+                    refreshAll._lastValidationSet = new Set([...v.errors, ...v.warnings]);
                 }
             } else {
                 refreshAll._lastValidationKey = null;
+                refreshAll._lastValidationFor = null;
             }
         }
     }
