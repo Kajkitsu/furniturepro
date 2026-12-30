@@ -218,7 +218,6 @@
                 x: maskL + T,
                 z: frontD + setback,
                 materialId: furniture.materialId,
-                color: Store.getMaterial(furniture.materialId)?.color || '#CCC',
             });
         }
         shelf.y = clampedY;

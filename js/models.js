@@ -9,8 +9,8 @@
 
     // ─── Default edge configuration ───
     // An edge is either banded or not ({ has }). The band itself is not chosen anywhere:
-    // it always matches the board — colour from the material, thickness from the material's
-    // "Obrzeże (mm)" field (Store.edgeBandFor).
+    // it always matches the board (Store.edgeBandFor). Its thickness is not modelled: an
+    // element's length and width are the finished size, band included.
     function defaultEdges() {
         return {
             front: { has: true },
@@ -101,8 +101,7 @@
             rotX:        opts.rotX || 0,           // rotation in degrees
             rotY:        opts.rotY || 0,
             rotZ:        opts.rotZ || 0,
-            materialId:  opts.materialId || MATERIALS[0].id,
-            color:       opts.color || mat.color,
+            materialId:  opts.materialId || MATERIALS[0].id,   // colour comes from here: Store.elementColor
             edges:       opts.edges || defaultEdges(),
             grain:       opts.grain || 'R',         // R = wzdłuż długości, N = brak
             visible:     opts.visible !== undefined ? opts.visible : true,
@@ -137,7 +136,6 @@
             thickness: o.thickness,
             x, y: o.y, z: 0,
             materialId: o.materialId,
-            color: o.color,
             edges: defaultEdges(),
             grain: 'R',
             elementNumber: o.nextNumber(),
@@ -153,7 +151,6 @@
     // front of it, so the carcass starts one front thickness + DOOR_STANDOFF behind the face.
     function carcassGeometry(p) {
         const T = p.thickness;
-        const mat = Store.getMaterial(p.materialId) || MATERIALS[0];
         // Side cover panels (maskownice boczne) take T of the overall width each;
         // the carcass sits between them: x0 = its left edge, cw = its width
         const maskL = (p.sideOption === 'left' || p.sideOption === 'both') ? T : 0;
@@ -162,7 +159,7 @@
         const backT = isHdf ? 3 : T;
         const frontD = p.hasFronts ? T + DOOR_STANDOFF : 0;
         return {
-            T, mat, maskL, maskR, isHdf, backT, frontD,
+            T, maskL, maskR, isHdf, backT, frontD,
             // how far the carcass is raised above its usual seat — it then stands on another
             // carcass (the open shelf unit of a "Szafka z regałem"); covers are not raised
             lift: Number(p.lift) || 0,
@@ -188,7 +185,6 @@
             thickness: g.T,
             x, y, z: g.frontD,
             materialId: p.materialId,
-            color: g.mat.color,
             edges: defaultEdges(),
             grain: 'R',
             elementNumber: nextNumber(),
@@ -203,7 +199,6 @@
     // Back panel: HDF nailed on (trimmed to hide behind maskownice) or a plate between the panels
     function pushCarcassBack(elements, p, g, nextNumber) {
         if (!p.hasBack) return;
-        const backMat = Store.getMaterial(g.backMatId);
         const hdfFrom = g.sideOffset + g.lift;
         const plateFrom = g.bottomOffset + g.lift + g.T;
         elements.push(createElement({
@@ -215,7 +210,6 @@
             thickness: g.backT,
             z: p.depth - g.backT,
             materialId: g.backMatId,
-            color: backMat ? backMat.color : '#EFEFEF',
             edges: noEdges(),
             grain: 'N',
             elementNumber: nextNumber(),
@@ -224,7 +218,7 @@
 
     // Cokół or maskownica dolna, maskownica górna, maskownice boczne
     function pushCarcassCovers(elements, p, g, nextNumber) {
-        const common = { materialId: p.materialId, color: g.mat.color, grain: 'R' };
+        const common = { materialId: p.materialId, grain: 'R' };
         if (p.hasBaseboard) {
             if (p.baseboardType === 'cokol') {
                 // Cokół = vertical front kickboard (door-type: geoW=length, geoH=width, geoD=thickness)
@@ -261,7 +255,7 @@
         addSideMasks(elements, {
             maskL: g.maskL, maskR: g.maskR, width: p.width, depth: p.depth, thickness: g.T,
             y: g.sideOffset, height: p.height - g.sideOffset - g.topOffset,
-            materialId: p.materialId, color: g.mat.color,
+            materialId: p.materialId,
             nextNumber,
         });
     }
@@ -359,7 +353,6 @@
         const niche = Math.max(0, Number(nicheHeight) || 0);   // clear height of the open shelf unit, 0 = none
         const T = p.thickness;
         const g = carcassGeometry({ ...p, hasFronts: hasDoors, lift: niche > 0 ? niche + 2 * T : 0 });
-        const { mat } = g;
         const elements = [];
         let num = 1;
         const nextNumber = () => num++;
@@ -384,7 +377,6 @@
                 y: insideBottom,
                 z: g.frontD,
                 materialId,
-                color: mat.color,
                 edges: defaultEdges(),
                 grain: 'R',
                 elementNumber: nextNumber(),
@@ -406,7 +398,6 @@
                     y: Math.round(insideBottom + step * (i + 1) - T / 2),
                     z: g.frontD + backOffset,
                     materialId,
-                    color: mat.color,
                     edges: defaultEdges(),
                     grain: 'R',
                     elementNumber: nextNumber(),
@@ -436,7 +427,6 @@
                 y: floorY + doorGap.bottom,
                 z: 0,
                 materialId,
-                color: mat.color,
                 edges: allEdges(),
                 grain: 'R',
                 elementNumber: nextNumber(),
@@ -484,7 +474,6 @@
             thickness: T,
             x, y, z: 0,
             materialId: p.materialId,
-            color: g.mat.color,
             edges: defaultEdges(),
             grain: 'R',
             elementNumber: nextNumber(),
@@ -505,7 +494,7 @@
     function generateNicheCabinet(params) {
         const p = withoutUndefined(params);
         const furniture = buildCabinet({
-            name: 'Szafka z regałem',
+            name: 'SzReg',
             width: 800,
             height: 920,
             depth: 560,
@@ -565,7 +554,6 @@
             baseboardHeight = 100,
         } = params;
 
-        const mat = Store.getMaterial(materialId) || MATERIALS[0];
         const T = thickness;
         const elements = [];
         let num = 1;
@@ -594,7 +582,7 @@
                 name: 'Dół', type: 'bottom',
                 length: innerW, width: panelD, thickness: T,
                 x: x0 + T, y: bottomOffset, z: 0,
-                materialId, color: mat.color,
+                materialId,
                 edges: defaultEdges(),
                 elementNumber: num++,
             }));
@@ -606,7 +594,7 @@
                 name: 'Góra', type: 'top',
                 length: innerW, width: panelD, thickness: T,
                 x: x0 + T, y: height - T - topOffset, z: 0,
-                materialId, color: mat.color,
+                materialId,
                 edges: defaultEdges(),
                 elementNumber: num++,
             }));
@@ -621,7 +609,7 @@
             name: 'Bok lewy', type: 'side_left',
             length: panelD, width: sideH, thickness: T,
             x: x0, y: sideY, z: 0,
-            materialId, color: mat.color,
+            materialId,
             edges: defaultEdges(),
             elementNumber: num++,
         }));
@@ -631,7 +619,7 @@
             name: 'Bok prawy', type: 'side_right',
             length: panelD, width: sideH, thickness: T,
             x: x0 + cw - T, y: sideY, z: 0,
-            materialId, color: mat.color,
+            materialId,
             edges: defaultEdges(),
             elementNumber: num++,
         }));
@@ -648,7 +636,7 @@
                     name: `Półka ${i + 1}`, type: 'shelf',
                     length: innerW, width: depth - backT - backOffset, thickness: T,
                     x: x0 + T, y: Math.round(sy), z: backOffset,
-                    materialId, color: mat.color,
+                    materialId,
                     edges: defaultEdges(),
                     elementNumber: num++,
                 }));
@@ -657,7 +645,6 @@
 
         // Back panel
         if (hasBack) {
-            const bmat = Store.getMaterial(backMatId);
             const isHdf = backMaterial === 'hdf3';
             const backPanelY = hasBottom ? bottomOffset + T : bottomOffset;
             const backPanelTopY = hasTop ? height - T - topOffset : height - topOffset;
@@ -669,7 +656,7 @@
                     : { x: x0 + T, y: backPanelY, length: innerW, width: backPanelTopY - backPanelY }),
                 thickness: backT,
                 z: depth - backT,
-                materialId: backMatId, color: bmat ? bmat.color : '#EFEFEF',
+                materialId: backMatId,
                 edges: noEdges(), grain: 'N',
                 elementNumber: num++,
             }));
@@ -683,7 +670,7 @@
                     name: 'Cokół', type: 'door',
                     length: innerW, width: bbH, thickness: T,
                     x: x0 + T, y: 0, z: 0,
-                    materialId, color: mat.color,
+                    materialId,
                     edges: noEdges(),
                     elementNumber: num++,
                 }));
@@ -692,7 +679,7 @@
                     name: 'Maskownica dolna', type: 'bottom',
                     length: width, width: depth, thickness: T,
                     x: 0, y: 0, z: 0,
-                    materialId, color: mat.color,
+                    materialId,
                     edges: defaultEdges(),
                     elementNumber: num++,
                 }));
@@ -705,7 +692,7 @@
                 name: 'Maskownica górna', type: 'top',
                 length: width, width: depth, thickness: T,
                 x: 0, y: height - T, z: 0,
-                materialId, color: mat.color,
+                materialId,
                 edges: defaultEdges(),
                 elementNumber: num++,
             }));
@@ -715,7 +702,7 @@
         addSideMasks(elements, {
             maskL, maskR, width, depth, thickness: T,
             y: sideY, height: sideH,
-            materialId, color: mat.color,
+            materialId,
             nextNumber: () => num++,
         });
 
@@ -762,7 +749,7 @@
         const { k, T, front, box } = o;
         const band = { has: true };
         const part = (opts) => {
-            const el = createElement({ materialId: o.materialId, color: o.color, grain: 'R', elementNumber: o.nextNumber(), ...opts });
+            const el = createElement({ materialId: o.materialId, grain: 'R', elementNumber: o.nextNumber(), ...opts });
             el.drawer = k;
             elements.push(el);
         };
@@ -876,7 +863,7 @@
     function generateDrawerUnit(params) {
         const L = drawerLayout(params);
         const { p, g } = L;
-        const { T, mat } = g;
+        const { T } = g;
         const { materialId } = p;
         const elements = [];
         let num = 1;
@@ -894,7 +881,7 @@
 
         for (let k = 1; k <= L.n; k++) {
             pushDrawer(elements, {
-                k, T, materialId, color: mat.color, nextNumber, slideNote,
+                k, T, materialId, nextNumber, slideNote,
                 front: { x: L.frontX, y: L.frontYs[k - 1], z: 0, w: L.frontW, h: L.frontH },
                 box: { x: L.boxX, y: L.boxYs[k - 1], z: L.boxZ, w: boxW, d: boxD, h: boxH },
             });
@@ -928,7 +915,7 @@
 
     function nightstandParams(params) {
         return {
-            name: 'Szafka nocna',
+            name: 'Nocna',
             width: 450,
             height: 550,
             depth: 400,
@@ -986,7 +973,7 @@
     function generateNightstand(params) {
         const L = nightstandLayout(params);
         const { p, g } = L;
-        const { T, mat } = g;
+        const { T } = g;
         const { materialId } = p;
         const elements = [];
         let num = 1;
@@ -999,7 +986,7 @@
             name, type,
             length: g.innerW, width, thickness: T,
             x: g.x0 + T, y, z,
-            materialId, color: mat.color,
+            materialId,
             edges: defaultEdges(),
             grain: 'R',
             elementNumber: nextNumber(),
@@ -1018,7 +1005,7 @@
 
         // Keep the geometry drawable even when validation will reject the layout
         pushDrawer(elements, {
-            k: 1, T, materialId, color: mat.color, nextNumber,
+            k: 1, T, materialId, nextNumber,
             slideNote: L.slideLength ? `Prowadnica kulkowa ${L.slideLength} mm` : 'Brak pasującej prowadnicy',
             front: { x: L.frontX, y: L.frontY, z: 0, w: Math.max(L.frontW, 10), h: Math.max(L.frontH, 10) },
             box: { x: L.boxX, y: L.boxY, z: L.boxZ, w: Math.max(L.boxW, 2 * T + 10), d: Math.max(L.boxD, 2 * T + 10), h: Math.max(L.boxH, 10) },
@@ -1071,17 +1058,18 @@
             thickness = 18,
         } = params;
 
-        const mat = Store.getMaterial(materialId) || MATERIALS[0];
         const elements = [];
 
+        // Named for what it is, not after the furniture: the furniture name is already in the
+        // formatka name (FP.Labels), repeating it there would say nothing
         elements.push(createElement({
-            name: name,
+            name: 'Płyta',
             type: 'panel',
             length: width,
             width: height,
             thickness: thickness,
             x: 0, y: 0, z: 0,
-            materialId, color: mat.color,
+            materialId,
             edges: allEdges(),
             grain: 'R',
             elementNumber: 1,
@@ -1229,6 +1217,12 @@
         if (furniture.type !== 'panel') {
             if (depth < 100) errors.push('Głębokość mniejsza niż 100mm');
             if (depth > 1200) warnings.push('Głębokość przekracza 1200mm');
+        }
+
+        // The name is part of every formatka name; one from an older project can be too long
+        const label = FP.Labels.furnitureName(furniture.name);
+        if (label.tooLong) {
+            warnings.push(`Nazwa mebla za długa do nazw formatek: „${label.full}” ma ${label.full.length} liter i cyfr (najwyżej ${FP.Labels.MAX_FURNITURE_NAME}). Na formatkach będzie „${label.short}” — skróć nazwę mebla`);
         }
 
         const activeElements = elements.filter(e => !e.deleted && e.visible);

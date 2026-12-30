@@ -514,7 +514,7 @@
 
     function createElementMaterials(el) {
         const faceMapping = mapEdgesToFaces(el);
-        const panelColor  = hexToThreeColor(el.color);
+        const panelColor  = hexToThreeColor(Store.elementColor(el));   // always the board's colour
         const chipboardTex = createChipboardTexture(); // raw board cross-section, same for every laminate
 
         // Build 6 materials for 6 face groups
@@ -527,9 +527,7 @@
                     metalness: 0.0,
                 });
             }
-            // Same lookup as the cutting list; the band is always the colour of the board itself
-            const band = edge && edge.has ? Store.edgeBandFor(el.materialId) : null;
-            if (band) {
+            if (edge && edge.has) {
                 // Edgebanded face — same colour as the panel, slightly smoother
                 return new THREE.MeshStandardMaterial({
                     color: panelColor,
@@ -786,7 +784,7 @@
         // Seam markers: a thin contrasting band on every edge created by a split, so the cut
         // stays visible even when both parts touch and share one colour
         if (cutFaces.length > 0) {
-            const c = hexToThreeColor(el.color);
+            const c = hexToThreeColor(Store.elementColor(el));
             const luminance = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
             const seamColor = luminance > 0.5 ? 0x1f2937 : 0xf3f4f6;
             const dims = [geoW, geoH, geoD];
@@ -807,7 +805,9 @@
 
         // Label sprite
         if (state && state.showLabels) {
-            const sprite = createTextSprite(`${el.elementNumber || idx + 1}`, 0.025);
+            // Number and element part of the formatka name, as on the sticker (FP.Labels)
+            const label = FP.Labels.forFurniture(furniture).get(el.id);
+            const sprite = createTextSprite(label ? `${label.number} ${label.short}` : `${idx + 1}`, 0.025);
             sprite.position.set(0, geoH / 2 + 0.015, 0);
             mesh.add(sprite);
             labelSprites.push(sprite);
@@ -849,23 +849,28 @@
     }
 
     // ─── Text sprite for labels ───
+    // `size` = height of the tag in scene units; it grows sideways with the text
     function createTextSprite(text, size) {
+        const FONT = 'bold 20px Inter, sans-serif';
+        const HEIGHT = 32;
         const canvas2d = document.createElement('canvas');
-        canvas2d.width = 64;
-        canvas2d.height = 32;
         const ctx = canvas2d.getContext('2d');
+        ctx.font = FONT;
+        canvas2d.width = Math.max(64, Math.ceil(ctx.measureText(text).width) + 20);
+        canvas2d.height = HEIGHT;
+        ctx.font = FONT;               // resizing the canvas resets the context
         ctx.fillStyle = '#2563eb';
-        ctx.fillRect(0, 0, 64, 32);
-        ctx.font = 'bold 20px Inter, sans-serif';
+        ctx.fillRect(0, 0, canvas2d.width, HEIGHT);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(text, 32, 16);
+        ctx.fillText(text, canvas2d.width / 2, HEIGHT / 2);
 
         const texture = new THREE.CanvasTexture(canvas2d);
+        texture.minFilter = THREE.LinearFilter;    // the width is not a power of two
         const spriteMat = new THREE.SpriteMaterial({ map: texture, depthTest: false });
         const sprite = new THREE.Sprite(spriteMat);
-        sprite.scale.set(size * 2, size, 1);
+        sprite.scale.set(size * canvas2d.width / HEIGHT, size, 1);
         return sprite;
     }
 
