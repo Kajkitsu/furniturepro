@@ -194,12 +194,13 @@
         const canHaveShelves = FP.Models.hasShelves(furniture.type);
         const shelfHere = canHaveShelves && point && ['side_left', 'side_right', 'back_panel'].includes(el.type);
         const allEdges = (value) => Object.fromEntries(EDGE_LABELS.map(([side]) => [side, value]));
+        const label = FP.Labels.forFurniture(furniture).get(el.id);   // the name the board is cut under
 
         return [
             {
                 type: 'header',
-                label: `${el.elementNumber ? `${el.elementNumber}. ` : ''}${el.name}`,
-                sub: `${el.length} × ${el.width} × ${el.thickness} mm${locked ? ' · mebel zablokowany' : ''}`,
+                label: `${label ? `${label.number}. ` : ''}${el.name}`,
+                sub: `${label ? `${label.label} · ` : ''}${el.length} × ${el.width} × ${el.thickness} mm${locked ? ' · mebel zablokowany' : ''}`,
             },
             { label: 'Przesuń', icon: 'arrows-alt', hint: 'M', disabled: locked, action: () => FP.Gizmo.setTool('move') },
             { label: 'Zmień rozmiar', icon: 'expand-alt', hint: 'S', disabled: locked, action: () => FP.Gizmo.setTool('resize') },
@@ -251,7 +252,7 @@
                     label: m.name,
                     swatch: m.color,
                     checked: m.id === el.materialId,
-                    action: () => Store.updateElement(furniture.id, el.id, { materialId: m.id, color: m.color, thickness: m.thickness }),
+                    action: () => Store.updateElement(furniture.id, el.id, { materialId: m.id, thickness: m.thickness }),
                 })),
             },
             { type: 'sep' },

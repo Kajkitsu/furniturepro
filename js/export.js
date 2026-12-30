@@ -1,5 +1,8 @@
 /* ═══════════════════════════════════════════════════════
    FurniturePro — Export: Cutting List & CSV PRO100
+   Every size here is the FINISHED size of a formatka, edge bands included: that is what
+   meble.pl asks for ("dla oklejonej formatki jest to rozmiar z obrzeżem"). The service
+   allows for the band itself, so band thickness is not modelled anywhere.
    ═══════════════════════════════════════════════════════ */
 
 (function(FP) {
@@ -21,14 +24,14 @@
     //           'ok'      — fits as designed
     //           'swapped' — length and width swapped in the cutting list
     //           'blocked' — more than MAX_ACROSS_GRAIN across the grain, cannot be cut like this
-    function grainLayout(el, cutLength, cutWidth) {
+    function grainLayout(el) {
         const mode = ['yes', 'no'].includes(el.cutSwap) ? el.cutSwap : 'auto';
         const wood = Store.materialHasGrain(Store.getMaterial(el.materialId)) && (el.grain || 'R') !== 'N';
         if (!wood) return { wood: false, mode, swapped: false, status: 'none', across: 0 };
 
         const swapped = mode === 'yes'
-            || (mode === 'auto' && cutWidth > MAX_ACROSS_GRAIN && cutLength <= MAX_ACROSS_GRAIN);
-        const across = swapped ? cutLength : cutWidth;
+            || (mode === 'auto' && el.width > MAX_ACROSS_GRAIN && el.length <= MAX_ACROSS_GRAIN);
+        const across = swapped ? el.length : el.width;
         const status = across > MAX_ACROSS_GRAIN ? 'blocked' : swapped ? 'swapped' : 'ok';
         return { wood: true, mode, swapped, status, across };
     }
@@ -37,29 +40,30 @@
     function generateCuttingList(furnitureList, options = {}) {
         const { aggregate = true, furnitureId = null } = options;
 
-        let sourceFurniture = furnitureList || Store.getState().furniture;
-        if (furnitureId) {
-            sourceFurniture = sourceFurniture.filter(f => f.id === furnitureId);
-        }
+        // A furniture's number is its place in the whole project, also when only one piece
+        // of furniture is listed — the formatka names must not change with the filter
+        const allFurniture = furnitureList || Store.getState().furniture;
+        const sourceFurniture = furnitureId ? allFurniture.filter(f => f.id === furnitureId) : allFurniture;
 
         const items = [];
 
-        sourceFurniture.forEach((furniture, fIdx) => {
-            let elIdx = 0;
+        sourceFurniture.forEach(furniture => {
+            const furnitureIndex = allFurniture.indexOf(furniture) + 1;
+            const labels = FP.Labels.forFurniture(furniture, furnitureIndex);   // names of its formatki
+            const nameCheck = FP.Labels.furnitureName(furniture.name);
+
             furniture.elements.forEach(el => {
                 if (el.deleted) return;
                 if (!el.visible) return;
-                elIdx++;
 
                 const mat = Store.getMaterial(el.materialId) || MATERIALS[0];
-                const edges = el.edges || {};
 
                 const getEdgeBand = (side) => {
                     // Same lookup as the 3D view and the properties panel: the band always
                     // matches the board (Store.edgeBandOn), so there is one band per material
                     const band = Store.edgeBandOn(el, side);
-                    if (!band || band.thickness === 0) return { has: false, id: 'none', name: '', thickness: 0, code: 'NONE', color: '' };
-                    return { has: true, id: band.id, name: band.name, thickness: band.thickness, code: band.code, color: band.color };
+                    if (!band) return { has: false, id: 'none', name: '', code: 'NONE', color: '' };
+                    return { has: true, id: band.id, name: band.name, code: band.code, color: band.color };
                 };
 
                 const eFront = getEdgeBand('front');
@@ -67,16 +71,13 @@
                 const eLeft  = getEdgeBand('left');
                 const eRight = getEdgeBand('right');
 
-                // Cutting dimensions: final size minus the bands at the ENDS of each dimension.
-                // Which edges those are depends on how the element stands in the furniture
-                // (Ops.edgeRoles, the same table the 3D view draws from): on a shelf the
-                // left/right bands shorten the length, on a carcass side the front/back ones do.
+                // Which edges sit at the ends of each dimension depends on how the element
+                // stands in the furniture (Ops.edgeRoles, the same table the 3D view draws
+                // from): on a shelf left/right end the length, on a carcass side front/back do.
                 const bands = { front: eFront, back: eBack, left: eLeft, right: eRight };
                 const roles = FP.Ops.edgeRoles(el.type);
                 const [lenA, lenB] = roles.lengthEnds.map(side => bands[side]);
                 const [widA, widB] = roles.widthEnds.map(side => bands[side]);
-                const cutLength = el.length - lenA.thickness - lenB.thickness;
-                const cutWidth  = el.width  - widA.thickness - widB.thickness;
 
                 // meble.pl "Oklejanie szerokości" = bands running ALONG the first dimension
                 // (item.length), i.e. the ones at the ends of the width — and vice versa.
@@ -86,23 +87,31 @@
                 // Wood decor too long across the grain → cut with length and width swapped.
                 // The swap covers everything the cutting list says about the two dimensions;
                 // the edge names (front/back/left/right) stay those of the element.
-                const cutL = Math.round(cutLength * 10) / 10;
-                const cutW = Math.round(cutWidth  * 10) / 10;
-                const layout = grainLayout(el, cutL, cutW);
+                const layout = grainLayout(el);
                 const dims = layout.swapped
-                    ? { length: el.width, width: el.length, cutLength: cutW, cutWidth: cutL,
-                        edgeAlongLen: edgeAlongWid, edgeAlongWid: edgeAlongLen }
-                    : { length: el.length, width: el.width, cutLength: cutL, cutWidth: cutW,
-                        edgeAlongLen, edgeAlongWid };
+                    ? { length: el.width, width: el.length, edgeAlongLen: edgeAlongWid, edgeAlongWid: edgeAlongLen }
+                    : { length: el.length, width: el.width, edgeAlongLen, edgeAlongWid };
+
+                const label = labels.get(el.id);
+                // One entry per physical board; aggregation collects them on the shared row
+                const piece = {
+                    label: label.label,
+                    cut: label.cut,                                     // element name lost its end
+                    elementName: el.name,
+                    furnitureName: furniture.name,
+                    longFurnitureName: nameCheck.tooLong ? nameCheck : null,
+                };
 
                 items.push({
                     furnitureName: furniture.name,
                     furnitureId: furniture.id,
-                    furnitureIndex: fIdx + 1,
+                    furnitureIndex,
                     elementId: el.id,
                     elementName: el.name,
-                    elementIndex: elIdx,
+                    elementIndex: label.number,
                     elementType: el.type,
+                    label: label.label,             // the name in the meble.pl file (FP.Labels)
+                    pieces: [piece],
                     ...dims,
                     grainStatus: layout.status,     // 'none' | 'ok' | 'swapped' | 'blocked'
                     swapped: layout.swapped,
@@ -140,6 +149,7 @@
                 if (map.has(key)) {
                     const existing = map.get(key);
                     existing.quantity += 1;
+                    existing.pieces.push(...item.pieces);   // the row is named after the first one
                     if (!existing.elementName.includes(item.elementName)) {
                         existing.elementName += `, ${item.elementName}`;
                     }
@@ -149,7 +159,7 @@
                         }
                     }
                 } else {
-                    map.set(key, { ...item });
+                    map.set(key, { ...item, pieces: [...item.pieces] });
                 }
             });
             return Array.from(map.values());
@@ -188,7 +198,6 @@
                         name: edge.name || edge.code,
                         code: edge.code,
                         color: edge.color,
-                        thickness: edge.thickness,
                         lengthM: 0,
                     };
                 }
@@ -217,30 +226,6 @@
 
     const MEBLEPL_HEADER = 'Nazwa (nie wpływa na rozkrój);Szerokość;Oklejanie szerokości;Wysokość;Oklejanie wysokość;Grubość płyty;Ilość sztuk;Słoje [0 = bez znaczenia / 1 = po drugim wymiarze (po wysokości) /  2 lub puste = po pierwszym wymiarze (po szerokości) ]';
 
-    function toAsciiUpper(str) {
-        return (str || '')
-            .replace(/ą/g,'a').replace(/Ą/g,'A')
-            .replace(/ć/g,'c').replace(/Ć/g,'C')
-            .replace(/ę/g,'e').replace(/Ę/g,'E')
-            .replace(/ł/g,'l').replace(/Ł/g,'L')
-            .replace(/ń/g,'n').replace(/Ń/g,'N')
-            .replace(/ó/g,'o').replace(/Ó/g,'O')
-            .replace(/ś/g,'s').replace(/Ś/g,'S')
-            .replace(/ź/g,'z').replace(/Ź/g,'Z')
-            .replace(/ż/g,'z').replace(/Ż/g,'Z')
-            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-            .toUpperCase()
-            .replace(/[^A-Z0-9]/g, '');
-    }
-
-    function formatMeblePlName(item) {
-        const fi = String(item.furnitureIndex || 1);
-        const ei = String(item.elementIndex || 1);
-        const fn = toAsciiUpper(item.furnitureName).substring(0, 7);
-        const en = toAsciiUpper(item.elementName).substring(0, 6);
-        return `${fi}/${ei}/${fn}/${en}`.substring(0, 20);
-    }
-
     function generateMeblePlCSV(items) {
         // items: all cuttingList entries for ONE material
         const sep = ';';
@@ -255,15 +240,14 @@
             const widCount = (W1?.has ? 1 : 0) + (W2?.has ? 1 : 0);
             const edgeWys  = widCount === 2 ? '=' : widCount === 1 ? '-' : '';
 
-            const nameOut = formatMeblePlName(item);
             // Grain: R → 2 (along first dim/szerokość), N → 0
             const sloje = item.grain === 'R' ? '2' : '0';
-            // Use cut dimensions (finished size minus edge band thicknesses)
+            // Finished size, bands included — "dla oklejonej formatki jest to rozmiar z obrzeżem"
             const row = [
-                nameOut,
-                parseFloat(item.cutLength).toFixed(1),
+                item.label,
+                parseFloat(item.length).toFixed(1),
                 edgeSzer,
-                parseFloat(item.cutWidth).toFixed(1),
+                parseFloat(item.width).toFixed(1),
                 edgeWys,
                 parseFloat(item.thickness).toFixed(1),
                 item.quantity,
@@ -300,8 +284,6 @@
         'Nazwa płyty',
         'Długość',
         'Szerokość',
-        'Wymiar cięcia dł.',
-        'Wymiar cięcia szer.',
         'Ilość',
         'Okleina przód - czy istnieje',
         'Okleina tył - czy istnieje',
@@ -335,17 +317,12 @@
                 item.materialName,
                 parseFloat(item.length).toFixed(1),
                 parseFloat(item.width).toFixed(1),
-                parseFloat(item.cutLength).toFixed(1),
-                parseFloat(item.cutWidth).toFixed(1),
                 item.quantity,
                 item.edgeFront.has ? '1' : '0',
                 item.edgeBack.has ? '1' : '0',
                 item.edgeLeft.has ? '1' : '0',
                 item.edgeRight.has ? '1' : '0',
-                item.edgeFront.has ? parseFloat(item.edgeFront.thickness).toFixed(1) : '',
-                item.edgeBack.has ? parseFloat(item.edgeBack.thickness).toFixed(1) : '',
-                item.edgeLeft.has ? parseFloat(item.edgeLeft.thickness).toFixed(1) : '',
-                item.edgeRight.has ? parseFloat(item.edgeRight.thickness).toFixed(1) : '',
+                '', '', '', '',     // band thickness: not modelled, sizes are finished sizes
                 item.edgeFront.has ? item.edgeFront.code : '',
                 item.edgeBack.has ? item.edgeBack.code : '',
                 item.edgeLeft.has ? item.edgeLeft.code : '',
@@ -383,7 +360,7 @@
 
         const edgeCell = (edge) => {
             if (!edge.has) return '<span class="cl-edge no">—</span>';
-            return `<span class="cl-edge yes" title="${edge.name || edge.code} · ${edge.thickness} mm">✓</span>`;
+            return `<span class="cl-edge yes" title="${edge.name || edge.code}">✓</span>`;
         };
 
         // Wood-decor pieces whose size across the grain needed attention
@@ -391,9 +368,27 @@
         const blockedItems = cuttingList.filter(i => i.grainStatus === 'blocked');
         const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
         const fmt = (v) => parseFloat(v).toFixed(1);
-        const pieceLabel = (i) => `<strong>${esc(i.elementName)}</strong> (${esc(i.furnitureName)}) ${fmt(i.cutLength)} × ${fmt(i.cutWidth)}`;
+        const pieceLabel = (i) => `<strong>${esc(i.elementName)}</strong> (${esc(i.furnitureName)}) ${fmt(i.length)} × ${fmt(i.width)}`;
+
+        // Names that did not fit the meble.pl limit as they are
+        const allPieces = cuttingList.flatMap(i => i.pieces || []);
+        const longNames = new Map();    // full furniture name → the part that fits
+        allPieces.forEach(p => { if (p.longFurnitureName) longNames.set(p.longFurnitureName.full, p.longFurnitureName.short); });
+        const cutPieces = allPieces.filter(p => p.cut);
 
         let html = '';
+        if (longNames.size) {
+            html += `<div class="cl-warning"><i class="fas fa-tag"></i>
+                <div><strong>Za długie nazwy mebli (ponad ${FP.Labels.MAX_FURNITURE_NAME} liter i cyfr) — w nazwach formatek są ucięte:</strong>
+                ${Array.from(longNames).map(([full, short]) => `${esc(full)} → <code>${esc(short)}</code>`).join('; ')}.
+                Skróć nazwy tych mebli w panelu mebla.</div></div>`;
+        }
+        if (cutPieces.length) {
+            html += `<div class="cl-warning"><i class="fas fa-tag"></i>
+                <div><strong>Nazwa elementu nie zmieściła się w ${FP.Labels.MAX_LABEL} znakach:</strong>
+                ${cutPieces.map(p => `<code>${esc(p.label)}</code> (${esc(p.elementName)}, ${esc(p.furnitureName)})`).join('; ')}.
+                Skróć nazwę elementu w jego panelu.</div></div>`;
+        }
         if (blockedItems.length) {
             html += `<div class="cl-warning danger"><i class="fas fa-exclamation-circle"></i>
                 <div><strong>Za dużo w poprzek słojów (ponad ${MAX_ACROSS_GRAIN} mm) — meble.pl odrzuci te formatki:</strong>
@@ -409,13 +404,12 @@
 
         html += '<table class="cl-table"><thead><tr>';
         html += '<th>#</th>';
+        html += `<th title="Nazwa formatki w pliku rozkroju meble.pl (najwyżej ${FP.Labels.MAX_LABEL} znaków): nr mebla / nr elementu / mebel / element">Nazwa formatki</th>`;
         html += '<th>Mebel</th>';
         html += '<th>Element</th>';
         html += '<th>Materiał</th>';
-        html += '<th class="num">Dł.</th>';
-        html += '<th class="num">Szer.</th>';
-        html += '<th class="num" title="Wymiar cięcia (dł.)">Cięcie dł.</th>';
-        html += '<th class="num" title="Wymiar cięcia (szer.)">Cięcie szer.</th>';
+        html += '<th class="num" title="Wymiar gotowej formatki, z obrzeżem">Dł.</th>';
+        html += '<th class="num" title="Wymiar gotowej formatki, z obrzeżem">Szer.</th>';
         html += '<th class="num">Ilość</th>';
         html += '<th>P</th><th>T</th><th>L</th><th>R</th>';
         html += '<th>Usł.</th>';
@@ -426,22 +420,29 @@
             const rowClass = item.grainStatus === 'blocked' ? 'cl-row-danger' : item.grainStatus === 'swapped' ? 'cl-row-warn' : '';
             html += `<tr class="${rowClass}">`;
             html += `<td>${idx + 1}</td>`;
+            // Several identical boards on one row: the file names them all after the first
+            const pieces = item.pieces || [];
+            const more = pieces.length > 1
+                ? ` <span class="cl-more" title="W pliku wszystkie ${pieces.length} szt. mają nazwę pierwszej. Formatki w tym wierszu:&#10;${pieces.map(p => esc(p.label)).join('&#10;')}">+${pieces.length - 1}</span>`
+                : '';
+            const cutNote = pieces.some(p => p.cut)
+                ? ` <span class="cl-flag warn" title="Nazwa elementu ucięta — nie zmieściła się w ${FP.Labels.MAX_LABEL} znakach"><i class="fas fa-cut"></i></span>`
+                : '';
+            html += `<td style="white-space:nowrap"><code class="cl-label">${esc(item.label)}</code>${more}${cutNote}</td>`;
             html += `<td title="${item.furnitureName}">${item.furnitureName.substring(0, 20)}</td>`;
             html += `<td><strong>${item.elementName}</strong></td>`;
             html += `<td><span class="color-swatch" style="background:${item.materialColor};width:14px;height:14px;display:inline-block;border-radius:3px;border:1px solid #ddd;vertical-align:middle;margin-right:4px"></span>${item.materialName}</td>`;
             html += `<td class="num">${parseFloat(item.length).toFixed(1)}</td>`;
             html += `<td class="num">${parseFloat(item.width).toFixed(1)}</td>`;
-            html += `<td class="num" style="color:#6b7280">${parseFloat(item.cutLength).toFixed(1)}</td>`;
-            html += `<td class="num" style="color:#6b7280">${parseFloat(item.cutWidth).toFixed(1)}</td>`;
             html += `<td class="num"><strong>${item.quantity}</strong></td>`;
             html += `<td>${edgeCell(item.edgeFront)}</td>`;
             html += `<td>${edgeCell(item.edgeBack)}</td>`;
             html += `<td>${edgeCell(item.edgeLeft)}</td>`;
             html += `<td>${edgeCell(item.edgeRight)}</td>`;
             const grainNote = item.grainStatus === 'swapped'
-                ? ` <span class="cl-flag warn" title="Zamieniono długość z szerokością — słoje wzdłuż ${fmt(item.cutLength)} mm"><i class="fas fa-exchange-alt"></i></span>`
+                ? ` <span class="cl-flag warn" title="Zamieniono długość z szerokością — słoje wzdłuż ${fmt(item.length)} mm"><i class="fas fa-exchange-alt"></i></span>`
                 : item.grainStatus === 'blocked'
-                    ? ` <span class="cl-flag danger" title="${fmt(item.cutWidth)} mm w poprzek słojów — ponad ${MAX_ACROSS_GRAIN} mm"><i class="fas fa-exclamation-circle"></i></span>`
+                    ? ` <span class="cl-flag danger" title="${fmt(item.width)} mm w poprzek słojów — ponad ${MAX_ACROSS_GRAIN} mm"><i class="fas fa-exclamation-circle"></i></span>`
                     : '';
             html += `<td style="white-space:nowrap">${item.grain}${grainNote}</td>`;
             html += `<td><code style="font-size:10px">${item.materialCode}</code></td>`;
@@ -477,9 +478,9 @@
 
         // Edge summary
         html += '<h3 style="margin:20px 0 12px"><i class="fas fa-ruler-horizontal"></i> Podsumowanie obrzeży</h3>';
-        html += '<table class="cl-table"><thead><tr><th>Obrzeże</th><th>Kod</th><th class="num">Grubość</th><th class="num">Długość</th></tr></thead><tbody>';
+        html += '<table class="cl-table"><thead><tr><th>Obrzeże</th><th>Kod</th><th class="num">Długość</th></tr></thead><tbody>';
         summary.edges.forEach(e => {
-            html += `<tr><td><span class="color-swatch" style="background:${e.color}"></span> ${e.name}</td><td><code>${e.code}</code></td><td class="num">${e.thickness}mm</td><td class="num">${e.lengthM.toFixed(1)} m</td></tr>`;
+            html += `<tr><td><span class="color-swatch" style="background:${e.color}"></span> ${e.name}</td><td><code>${e.code}</code></td><td class="num">${e.lengthM.toFixed(1)} m</td></tr>`;
         });
         html += '</tbody></table>';
 

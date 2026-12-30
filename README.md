@@ -12,6 +12,7 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 
 ### Projektowanie mebli
 - ✅ **Wiele mebli jednocześnie** — karty jak w przeglądarce, przełączanie bez utraty zmian
+- ✅ **Zmiana kolejności mebli** — przeciągnij mebel na liście po lewej; zakładki idą za listą. Pozycja na liście to numer mebla w nazwach formatek
 - ✅ **6 typów mebli**: szafka z półkami, szafka z regałem (szafka na otwartym regale), szafka nocna (wnęka nad szufladą), półka naścienna, komoda z szufladami, pojedyncza płyta
 - ✅ **Duplikowanie mebla** jednym kliknięciem
 - ✅ **Blokowanie mebla** przed przypadkową edycją
@@ -59,19 +60,19 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 - ✅ Prowadnice są rysowane w 3D w dobranej długości (trzy człony teleskopowe w szczelinie między skrzynką a bokiem korpusu); to okucia, nie formatki — nie trafiają na listę cięcia
 - ✅ Przycisk „Otwórz drzwi i szuflady” wysuwa szuflady schodkowo: dolna na pełny wysuw prowadnicy (= jej długość), górna na 40 %
 
-### Wymiary cięcia
-- ✅ Panel elementu zawsze pokazuje wymiar cięcia (płyta bez obrzeży) razem z rachunkiem, np. `Szerokość 528 − 0.8 (przód) = 527.2`
-- ✅ Obrzeże skraca ten wymiar formatki, na którego końcu leży — także dla elementów pionowych (boki korpusu, boki szuflad, maskownice boczne), gdzie obrzeże przednie skraca głębokość, a nie wysokość
+### Wymiary formatek
+- ✅ Każdy wymiar w aplikacji to wymiar **gotowej formatki, razem z obrzeżem** — taki, jakiego oczekuje meble.pl („dla oklejonej formatki jest to rozmiar z obrzeżem"). Taki sam trafia na listę formatek i do pliku rozkroju
+- ✅ Grubości obrzeża się nie ustawia i nigdzie się jej nie odejmuje — uwzględnia ją usługa rozkroju
 - ✅ Odsunięcie elementów od tyłu mebla
 - ✅ Automatyczne numerowanie elementów
 
 ### Edycja szczegółowa
-- ✅ Edycja każdego elementu osobno (wymiary, pozycja, materiał, kolor)
+- ✅ Edycja każdego elementu osobno (wymiary, pozycja, materiał)
 - ✅ Obrzeża na poszczególnych krawędziach (przód, tył, lewo, prawo)
 - ✅ Obrzeże zawsze w kolorze płyty — przy krawędzi wybiera się tylko, czy jest oklejona
 - ✅ Dodawanie / usuwanie półek
 - ✅ Usuwanie wybranych elementów
-- ✅ Zmiana materiału i koloru pojedynczego elementu
+- ✅ Zmiana materiału pojedynczego elementu (kolor formatki to zawsze kolor jej materiału)
 - ✅ Włączanie / wyłączanie pleców
 - ✅ Zmiana materiału pleców
 - ✅ Przebudowa mebla po zmianie parametrów strukturalnych
@@ -114,6 +115,14 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 - ✅ **Reset do parametrów** — odbudowuje mebel z parametrów i wraca do etapu 1 (da się cofnąć przez Ctrl+Z)
 - ✅ Lista mebli, pasek stanu i panel pokazują **wymiar zewnętrzny** mebla (obrys wszystkich widocznych płyt), a nie parametry, z których powstał — po ręcznym dostrojeniu te dwa mogą się różnić; parametry są w podpowiedzi
 
+### Nazwy formatek (meble.pl, limit 20 znaków)
+- ✅ Każda formatka ma nazwę `nr mebla / nr elementu / MEBEL / ELEMENT`, np. `17/3/PRZEDS/BOKL` — ta nazwa trafia do pliku rozkroju, a więc na wyciętą płytę
+- ✅ Nazwę widać przed eksportem: kolumna „Nazwa formatki" w oknie „Formatki", wiersz w panelu elementu (z licznikiem znaków), skrót na liście elementów, etykiety 3D (`3 BOKL`) i menu kontekstowe
+- ✅ **Nazwa mebla: najwyżej 6 liter i cyfr** (spacje, `_`, `-` się nie liczą). Dłuższej nie da się wpisać; meble ze starszych projektów dostają ostrzeżenie, a do czasu zmiany nazwy w formatkach jest jej pierwsze 6 znaków
+- ✅ Nazwa elementu jest skracana słowami, a nie ucinana: Bok lewy → `BOKL`, Maskownica górna → `MASKG`, Szuflada 2 - bok L → `SZ2BOKL`, Czoło szuflady 2 → `CZOLO2`, Regał - bok prawy → `REGBOKP`
+- ✅ Numer mebla to jego pozycja na liście mebli (także przy eksporcie jednego mebla), numer elementu to numer z listy elementów — nie zmienia się, gdy inna płyta zostanie ukryta lub usunięta
+- ✅ Przy „Agreguj identyczne" wiersz nosi nazwę pierwszej formatki, a `+N` pokazuje pozostałe
+
 ### Lista formatek
 - ✅ Generowanie listy dla jednego mebla lub wszystkich
 - ✅ Agregacja identycznych elementów
@@ -126,7 +135,7 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 ### Słoje a szerokość arkusza (rozkrój meble.pl)
 - ✅ Płyta ma pole **Słoje** (Materiały → Płyty) — zaznaczone dla dekorów drewnianych (domyślnie Dąb Charleston i Dąb Corbridge)
 - ✅ Formatka z takiej płyty może mieć najwyżej **2000 mm w poprzek słojów** — inaczej meble.pl odrzuca import
-- ✅ Gdy szerokość formatki przekracza 2000 mm, lista formatek i plik rozkroju **zamieniają długość z szerokością** (razem z wymiarami cięcia i kolumnami oklejania), więc słoje biegną wzdłuż dłuższego boku
+- ✅ Gdy szerokość formatki przekracza 2000 mm, lista formatek i plik rozkroju **zamieniają długość z szerokością** (razem z kolumnami oklejania), więc słoje biegną wzdłuż dłuższego boku
 - ✅ Opcja przy formatce „Zamiana dł./szer.": Auto (powyżej 2000 mm) / Zawsze zamieniaj / Nie zamieniaj
 - ✅ Widok „Formatki": żółte ostrzeżenie i oznaczone wiersze dla zamienionych formatek, czerwone dla tych, których nie da się wyciąć (ponad 2000 mm w poprzek słojów mimo ustawień)
 - ✅ Płyty bez słojów i formatki z usłojeniem „N" eksportują się jak dotąd
@@ -135,12 +144,12 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 - ✅ Format zgodny z PRO100 (separator `;`)
 - ✅ 22 kolumny wg specyfikacji
 - ✅ BOM UTF-8 dla polskich znaków
-- ✅ Obrzeża: istnienie, grubość, kod per krawędź
+- ✅ Obrzeża: istnienie i kod per krawędź (kolumny grubości zostają puste)
 - ✅ Kod materiału, usłojenie, info 1/2
 - ✅ Eksport jednego mebla lub całego projektu
 
 ### Zarządzanie projektem
-- ✅ **Zapis do JSON** — pełny eksport projektu
+- ✅ **Zapis do JSON** — pełny eksport projektu razem z listą materiałów (także zmienionych wbudowanych)
 - ✅ **Import z JSON** — przywracanie projektu
 - ✅ **Autosave** do localStorage
 - ✅ **Undo / Redo** (do 80 kroków)
@@ -148,8 +157,10 @@ FurniturePro to kompletna aplikacja webowa CAD-like do projektowania mebli miesz
 - ✅ Wersjonowanie mebla (auto-inkrementacja przy zmianach)
 
 ### Presety materiałów i obrzeży
-- ✅ 12 predefiniowanych materiałów (laminaty, HDF, płyta wiórowa)
-- ✅ Obrzeże nie jest osobną listą: ma kolor płyty, a jego grubość to pole „Obrzeże" przy płycie (domyślnie 0,8 mm; 0 = płyta bez obrzeża)
+- ✅ Predefiniowane materiały (laminaty, HDF)
+- ✅ **Zmiana materiału aktualizuje wszystkie płyty**: kolor, nazwa i kod są czytane z materiału, więc zmiana w oknie „Materiały" od razu widać w 3D, na listach i w formatkach. Zmiana grubości płyty przebudowuje meble w etapie „Parametry", a w meblach dostrojonych ręcznie zmienia grubość płyt (do sprawdzenia)
+- ✅ Zmiany materiałów można cofnąć (Ctrl+Z) i zapisują się w projekcie oraz autozapisie
+- ✅ Obrzeże nie jest osobną listą: ma zawsze kolor płyty
 - ✅ Ceny za m² i za metr bieżący
 - ✅ Szybki wybór z dropdowna
 
@@ -173,6 +184,7 @@ FurniturePro/
 │   └── app.css               # Design system (CSS custom properties)
 ├── js/
 │   ├── store.js              # State management z undo/redo
+│   ├── labels.js             # Nazwy formatek (limit 20 znaków), limit nazwy mebla, numery elementów
 │   ├── models.js             # Modele danych, generatory brył, walidacja
 │   ├── element-ops.js        # Operacje na elementach: rozmiar, podział, łączenie, duplikat
 │   ├── viewport.js           # Silnik 3D (Three.js + OrbitControls)
@@ -203,7 +215,7 @@ FurniturePro/
 #### Element
 ```
 { id, name, type, length, width, thickness, x, y, z,
-  materialId, color, edges { front, back, left, right },
+  materialId, edges { front, back, left, right },
   grain, visible, deleted, locked, notes, elementNumber }
 ```
 
@@ -214,7 +226,7 @@ FurniturePro/
 
 #### Material
 ```
-{ id, name, thickness, color, code, type, grain, edgeThickness }
+{ id, name, thickness, color, code, type, grain }
 ```
 
 
@@ -278,7 +290,7 @@ Kod materiału; Usłojenie; Info 1; Info 2
 - Kodowanie: UTF-8 z BOM
 - Grubość płyty w nazwie materiału: `Biały 18mm`, `HDF Biały 3mm`
 - Kody materiałów: `LAM_BIALY_18`, `HDF_BIALY_3`
-- Obrzeża: `1`/`0` dla istnienia, grubość w mm, kod
+- Obrzeża: `1`/`0` dla istnienia, kod; grubość pusta (wymiary są wymiarami gotowymi)
 - Usłojenie: `R` (wzdłuż) lub `N` (brak)
 - Info 1: nazwa mebla, Info 2: pomieszczenie
 
@@ -298,9 +310,9 @@ Kod materiału; Usłojenie; Info 1; Info 2
 | Jodla zielona 18mm | 18 | GREEN |
 
 ### Obrzeża
-Obrzeże zawsze odpowiada płycie: ma jej kolor, a grubość bierze z pola „Obrzeże" danej płyty (domyślnie 0,8 mm). Na liście formatek i w podsumowaniu jest więc jeden wiersz obrzeża na materiał.
+Obrzeże zawsze odpowiada płycie i ma jej kolor. Na liście formatek i w podsumowaniu jest więc jeden wiersz obrzeża na materiał. Grubości obrzeża aplikacja nie zna: wymiary formatek podaje się z obrzeżem.
 
-Projekty zapisane wcześniej, z osobnym obrzeżem na każdej krawędzi, są przy wczytaniu upraszczane: zostaje tylko informacja, czy krawędź jest oklejona.
+Projekty zapisane wcześniej są przy wczytaniu upraszczane: z osobnego obrzeża na każdej krawędzi zostaje tylko informacja, czy krawędź jest oklejona, a kopia koloru przy formatce i grubość obrzeża przy materiale są pomijane.
 
 Lista domyślna jest w `js/store.js` (`MATERIALS`).
 

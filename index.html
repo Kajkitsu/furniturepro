@@ -25,7 +25,7 @@
                 <button class="tb-btn" id="btn-save-project" title="Zapisz projekt JSON"><i class="fas fa-save"></i> Zapisz</button>
                 <button class="tb-btn" id="btn-load-project" title="Importuj projekt JSON"><i class="fas fa-folder-open"></i> Importuj</button>
                 <div class="tb-sep"></div>
-                <button class="tb-btn" id="btn-materials" title="Materiały i obrzeża"><i class="fas fa-palette"></i> Materiały</button>
+                <button class="tb-btn" id="btn-materials" title="Materiały (płyty)"><i class="fas fa-palette"></i> Materiały</button>
                 <button class="tb-btn accent" id="btn-cutting-list" title="Lista formatek"><i class="fas fa-list-ol"></i> Formatki</button>
             </div>
         </header>
@@ -144,7 +144,8 @@
                 <div class="form-row">
                     <div class="form-group full">
                         <label>Nazwa mebla</label>
-                        <input type="text" id="nf-name" value="Szafka" placeholder="np. Szafka kuchenna dolna">
+                        <input type="text" id="nf-name" value="Szafka" placeholder="np. Szafa1" autocomplete="off">
+                        <div class="form-hint" id="nf-name-hint"></div>
                     </div>
                 </div>
                 <input type="hidden" id="nf-type" value="cabinet">
@@ -370,7 +371,7 @@
     <div class="modal-overlay" id="modal-materials" style="display:none">
         <div class="modal modal-xl">
             <div class="modal-header">
-                <h2><i class="fas fa-palette"></i> Materiały i obrzeża</h2>
+                <h2><i class="fas fa-palette"></i> Materiały</h2>
                 <div class="modal-header-actions">
                     <button class="btn-ghost" id="btn-mat-import"><i class="fas fa-folder-open"></i> Importuj</button>
                     <button class="btn-ghost" id="btn-mat-export"><i class="fas fa-download"></i> Eksportuj</button>
@@ -378,7 +379,7 @@
                 <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
             </div>
             <div class="modal-body" style="padding:0">
-                <div class="mat-note"><i class="fas fa-border-style"></i> Obrzeże jest zawsze w kolorze płyty — w kolumnie „Obrzeże" ustawiasz tylko jego grubość (0 = płyta bez obrzeża).</div>
+                <div class="mat-note"><i class="fas fa-border-style"></i> Zmiana materiału od razu aktualizuje wszystkie płyty, które są z niego wycięte. Obrzeże jest zawsze w kolorze płyty, a wymiary formatek podawane są z obrzeżem — jego grubości nie ustawia się.</div>
                 <div id="mat-tab-materials" class="mat-tab-content">
                     <div id="mat-list-materials" class="mat-list"></div>
                     <div class="mat-add-row">
@@ -406,6 +407,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <script src="js/store.js"></script>
+    <script src="js/labels.js"></script>
     <script src="js/models.js"></script>
     <script src="js/element-ops.js"></script>
     <script src="js/viewport.js"></script>

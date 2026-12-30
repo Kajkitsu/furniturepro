@@ -522,15 +522,48 @@ input:focus, select:focus, textarea:focus { outline: none; }
     gap: 5px;
 }
 
-.prop-cut-sums {
-    margin-top: 4px;
-    padding: 0 2px;
-    font-size: 10px;
-    line-height: 1.5;
-    color: var(--text3);
-    font-variant-numeric: tabular-nums;
+/* Formatka names (js/labels.js): the name as it stands in the cutting file */
+.label-code, .cl-label {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--surface2);
+    color: var(--text);
+    white-space: nowrap;
 }
-.prop-cut-sums span { display: inline-block; min-width: 62px; color: var(--text2); }
+.label-code.warn { background: var(--warn-bg); color: #78350f; }
+.label-count { margin-left: 4px; font-size: 10px; color: var(--text3); font-variant-numeric: tabular-nums; }
+.label-count.warn { color: var(--warn); font-weight: 700; }
+.cl-more {
+    margin-left: 3px; padding: 0 4px; border-radius: 8px;
+    font-size: 10px; font-weight: 700; cursor: help;
+    background: var(--surface2); color: var(--text2);
+}
+.cl-warning code { font-size: 11px; }
+.elem-short {
+    flex-shrink: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 9px; color: var(--text3);
+}
+.elem-short.warn { color: var(--warn); }
+/* Furniture number = its place in the list = first part of the formatka names */
+.f-no {
+    display: inline-block; min-width: 14px; margin-right: 5px; padding: 0 3px;
+    border-radius: 3px; text-align: center;
+    font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
+    background: var(--surface2); color: var(--text2);
+}
+/* Reordering furniture by dragging */
+.fl-item[draggable="true"] { cursor: grab; }
+.fl-grip { flex-shrink: 0; margin: 0 -2px 0 -4px; font-size: 10px; color: var(--text3); opacity: 0.35; }
+.fl-item:hover .fl-grip { opacity: 1; }
+.fl-item.dragging { opacity: 0.4; }
+.fl-item.drop-before { box-shadow: 0 -2px 0 0 var(--accent); }
+.fl-item.drop-after { box-shadow: 0 2px 0 0 var(--accent); }
+.form-hint { margin-top: 4px; font-size: 11px; color: var(--text3); }
+.form-hint.error { color: var(--danger); }
+.form-hint code { font-size: 11px; color: var(--text2); }
 
 /* Edge band controls */
 .edge-grid {
@@ -774,13 +807,15 @@ label.edge-item { cursor: pointer; }
 }
 .prop-grain-note.danger { background: var(--danger-bg); color: #7f1d1d; }
 
+/* The totals run as text on a row of their own; squeezed beside the export buttons they
+   broke into one-word columns and the footer took the room of the table */
 .cl-summary {
-    display: flex;
-    gap: 16px;
-    flex: 1;
+    flex: 1 1 100%;
     font-size: 12px;
+    line-height: 1.5;
     color: var(--text2);
 }
+#modal-cutting-list .modal-footer { flex-wrap: wrap; }
 .cl-summary strong { color: var(--text); }
 
 /* ═══ NOTIFICATIONS ═══ */
@@ -857,7 +892,7 @@ label.edge-item { cursor: pointer; }
     gap: 8px;
 }
 .mat-list-header {
-    grid-template-columns: 32px 1fr 80px 110px 90px 44px 70px 70px;
+    grid-template-columns: 32px 1fr 80px 110px 90px 44px 70px;
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
@@ -867,7 +902,7 @@ label.edge-item { cursor: pointer; }
     padding-bottom: 8px;
 }
 .mat-list-row {
-    grid-template-columns: 32px 1fr 80px 110px 90px 44px 70px 70px;
+    grid-template-columns: 32px 1fr 80px 110px 90px 44px 70px;
     border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,0.05));
     font-size: 13px;
 }

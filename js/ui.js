@@ -5,7 +5,7 @@
 (function(FP) {
     'use strict';
 
-    const { Store, Models, Ops, Export, MATERIALS } = FP;
+    const { Store, Models, Ops, Export, Labels, MATERIALS } = FP;
 
     // ─── Notification system ───
     const MAX_VALIDATION_TOASTS = 3;   // more than that at once only covers the screen
@@ -29,12 +29,12 @@
         const state = Store.getState();
         const furniture = state.furniture;
 
-        tabsEl.innerHTML = furniture.map(f => {
+        tabsEl.innerHTML = furniture.map((f, i) => {
             const mat = Store.getMaterial(f.materialId);
             const active = f.id === state.activeFurnitureId ? 'active' : '';
             return `<div class="tab-item ${active}" data-fid="${f.id}">
                 <span class="tab-icon" style="background:${mat ? mat.color : '#ccc'}"></span>
-                <span class="tab-name">${f.name}</span>
+                <span class="tab-name"><span class="f-no">${i + 1}</span>${f.name}</span>
                 <button class="tab-close" data-close-tab="${f.id}"><i class="fas fa-times"></i></button>
             </div>`;
         }).join('');
@@ -76,7 +76,7 @@
             return;
         }
 
-        listEl.innerHTML = furniture.map(f => {
+        listEl.innerHTML = furniture.map((f, i) => {
             const mat = Store.getMaterial(f.materialId);
             const active = f.id === state.activeFurnitureId ? 'active' : '';
             const locked = f.locked ? 'locked' : '';
@@ -89,10 +89,13 @@
             // Real outer size (box around the boards), not the parameters it was generated from
             const outer = Models.outerSize(f);
             const dimsTitle = outer.tuned ? `Wymiar zewnętrzny mebla. Parametry: ${f.width}×${f.height}×${f.depth}` : 'Wymiar zewnętrzny mebla';
-            return `<div class="fl-item ${active} ${locked}" data-fid="${f.id}">
+            // The number is the furniture's place in this list and the first part of every
+            // formatka name; dragging an item changes both
+            return `<div class="fl-item ${active} ${locked}" data-fid="${f.id}" draggable="true">
+                <span class="fl-grip" title="Przeciągnij, aby zmienić kolejność mebli"><i class="fas fa-grip-vertical"></i></span>
                 <div class="fl-color" style="background:${mat ? mat.color : '#ccc'}"></div>
                 <div class="fl-info">
-                    <div class="fl-name">${badge}${f.name}</div>
+                    <div class="fl-name">${badge}<span class="f-no" title="Numer mebla w nazwach formatek">${i + 1}</span>${f.name}</div>
                     <div class="fl-dims" title="${dimsTitle}">${typeLabel} • ${outer.width}×${outer.height}×${outer.depth}</div>
                 </div>
                 <div class="fl-actions">
@@ -110,6 +113,7 @@
                 Store.setActiveFurniture(el.dataset.fid);
             });
         });
+        bindFurnitureReorder(listEl);
         listEl.querySelectorAll('[data-dup]').forEach(el => {
             el.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -130,6 +134,58 @@
                     Store.removeFurniture(el.dataset.del);
                     notify('Mebel usunięty', 'info');
                 }
+            });
+        });
+    }
+
+    // ─── Reordering furniture by dragging ───
+    // The item under the cursor shows a line on the half the dragged one would land on;
+    // dropping moves it there. One undo step (Store.moveFurniture).
+    function bindFurnitureReorder(listEl) {
+        let draggedId = null;
+        const clearMarks = () => listEl.querySelectorAll('.drop-before, .drop-after, .dragging')
+            .forEach(n => n.classList.remove('drop-before', 'drop-after', 'dragging'));
+        const dropsAfter = (item, e) => {
+            const box = item.getBoundingClientRect();
+            return e.clientY > box.top + box.height / 2;
+        };
+
+        listEl.querySelectorAll('.fl-item').forEach(item => {
+            item.addEventListener('dragstart', (e) => {
+                draggedId = item.dataset.fid;
+                item.classList.add('dragging');
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', draggedId);
+            });
+            item.addEventListener('dragend', () => {
+                draggedId = null;
+                clearMarks();
+            });
+            item.addEventListener('dragover', (e) => {
+                if (!draggedId) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                const after = dropsAfter(item, e);
+                listEl.querySelectorAll('.drop-before, .drop-after').forEach(n => n.classList.remove('drop-before', 'drop-after'));
+                if (item.dataset.fid !== draggedId) item.classList.add(after ? 'drop-after' : 'drop-before');
+            });
+            item.addEventListener('drop', (e) => {
+                if (!draggedId) return;
+                e.preventDefault();
+                const id = draggedId;
+                const list = Store.getState().furniture;
+                const from = list.findIndex(f => f.id === id);
+                const over = list.findIndex(f => f.id === item.dataset.fid);
+                draggedId = null;
+                clearMarks();
+                if (from === -1 || over === -1 || from === over) return;
+                // slot in the list as it is now, then shifted by one if the dragged item
+                // leaves a place above it
+                const slot = over + (dropsAfter(item, e) ? 1 : 0);
+                const to = slot > from ? slot - 1 : slot;
+                if (to === from) return;
+                Store.moveFurniture(id, to);
+                notify(`Mebel przeniesiony na pozycję ${to + 1} — numery w nazwach formatek przeliczone`, 'info');
             });
         });
     }
@@ -172,6 +228,10 @@
         const typeLabel = { cabinet: 'Szafka z półkami', niche_cabinet: 'Szafka z regałem', nightstand: 'Szafka nocna', shelf: 'Regał', drawer_unit: 'Komoda z szufladami', panel: 'Pojedyncza płyta' }[furniture.type] || furniture.type;
         const mat = Store.getMaterial(furniture.materialId);
         const validation = Models.validateFurniture(furniture);
+        // What the furniture contributes to the names of its formatki (FP.Labels)
+        const nameCheck = Labels.furnitureName(furniture.name);
+        const furnitureNo = Store.furnitureNumber(furniture.id);
+        const labels = Labels.forFurniture(furniture, furnitureNo);
 
         let html = '';
 
@@ -193,8 +253,13 @@
         html += `<div class="prop-section">
             <div class="prop-section-title"><i class="fas fa-cube"></i> Informacje</div>
             <div class="prop-row">
-                <span class="prop-label">Nazwa</span>
+                <span class="prop-label" title="Najwyżej ${Labels.MAX_FURNITURE_NAME} liter i cyfr — nazwa trafia do nazw formatek">Nazwa</span>
                 <div class="prop-value"><input class="prop-input" type="text" value="${furniture.name}" data-fp="name"></div>
+            </div>
+            <div class="prop-row">
+                <span class="prop-label" title="Początek nazwy każdej formatki tego mebla: numer mebla / numer elementu / nazwa mebla / element">W nazwach formatek</span>
+                <span class="prop-value"><code class="label-code ${nameCheck.tooLong ? 'warn' : ''}">${furnitureNo}/…/${nameCheck.short}/…</code>
+                    <span class="label-count ${nameCheck.tooLong ? 'warn' : ''}">${nameCheck.full.length}/${Labels.MAX_FURNITURE_NAME}</span></span>
             </div>
             <div class="prop-row">
                 <span class="prop-label">Typ</span>
@@ -220,7 +285,6 @@
         </div>`;
 
         // ── Material ──
-        const edgeBand = Store.edgeBandFor(furniture.materialId);
         html += `<div class="prop-section">
             <div class="prop-section-title"><i class="fas fa-palette"></i> Materiał</div>
             <div class="prop-row">
@@ -237,7 +301,7 @@
             </div>
             <div class="prop-row">
                 <span class="prop-label">Obrzeże</span>
-                <span class="prop-value" style="font-size:12px" title="Obrzeże jest zawsze w kolorze płyty; grubość ustawia się w Materiałach">${edgeBand ? `${edgeBand.thickness} mm, w kolorze płyty` : 'brak (0 mm)'}</span>
+                <span class="prop-value" style="font-size:12px" title="Obrzeże jest zawsze w kolorze płyty. Wymiary formatek są podawane z obrzeżem">w kolorze płyty</span>
             </div>
         </div>`;
 
@@ -493,11 +557,13 @@
                 ${Models.hasShelves(furniture.type) ? '<button class="btn-sm btn-ghost" style="margin-left:auto;font-size:10px" id="btn-add-shelf-prop"><i class="fas fa-plus"></i> Półka</button>' : ''}
             </div>
             <div class="elem-list">
-                ${activeElements.map((el, idx) => {
+                ${activeElements.map(el => {
                     const hidden = !el.visible ? 'hidden-el' : '';
-                    return `<div class="elem-item ${hidden}" data-eid="${el.id}">
-                        <span class="elem-color" style="background:${el.color}"></span>
-                        <span class="elem-name">${el.elementNumber || idx + 1}. ${el.name}${(el.cutEdges || []).length ? ' <i class="fas fa-cut elem-cut" title="Część po podziale płyty"></i>' : ''}</span>
+                    const label = labels.get(el.id);   // number and name as on the cut board
+                    return `<div class="elem-item ${hidden}" data-eid="${el.id}" title="Nazwa formatki: ${label.label}">
+                        <span class="elem-color" style="background:${Store.elementColor(el)}"></span>
+                        <span class="elem-name">${label.number}. ${el.name}${(el.cutEdges || []).length ? ' <i class="fas fa-cut elem-cut" title="Część po podziale płyty"></i>' : ''}</span>
+                        <span class="elem-short ${label.cut ? 'warn' : ''}">${label.short}</span>
                         <span class="elem-dims">${el.length}×${el.width}</span>
                         <div class="elem-acts">
                             <button class="elem-act" title="Zaznacz" data-sel="${el.id}"><i class="fas fa-crosshairs"></i></button>
@@ -552,6 +618,17 @@
             const handler = () => {
                 let val = input.type === 'checkbox' ? input.checked : input.value;
                 if (input.type === 'number') val = parseFloat(val) || 0;
+
+                // The name goes into the formatka names, so it has a length limit
+                if (prop === 'name') {
+                    val = val.trim();
+                    const check = Labels.checkFurnitureName(val);
+                    if (!check.ok) {
+                        notify(check.error, 'error');
+                        input.value = furniture.name;
+                        return;
+                    }
+                }
 
                 const updates = { [prop]: val };
 
@@ -672,7 +749,14 @@
             headerActions.innerHTML = `<button class="btn-sm btn-ghost" id="btn-back-to-furniture" title="Wróć do mebla"><i class="fas fa-arrow-left"></i></button>`;
         }
 
-        const mat = Store.getMaterial(el.materialId) || MATERIALS[0];
+        // The name this board is cut under — the same one the cutting file carries
+        const label = Labels.forFurniture(furniture).get(el.id);
+        const longName = Labels.furnitureName(furniture.name).tooLong;
+        const labelNote = label.cut
+            ? `<div class="prop-grain-note"><i class="fas fa-cut"></i> Nazwa elementu nie zmieściła się w ${Labels.MAX_LABEL} znakach i jest ucięta — skróć nazwę elementu.</div>`
+            : longName
+                ? `<div class="prop-grain-note"><i class="fas fa-tag"></i> Nazwa mebla jest za długa i została ucięta — skróć ją w panelu mebla.</div>`
+                : '';
 
         let html = '';
 
@@ -686,32 +770,23 @@
                 <div class="prop-value"><input class="prop-input" type="text" value="${el.name}" data-ep="name"></div>
             </div>
             <div class="prop-row">
+                <span class="prop-label" title="Nazwa w pliku rozkroju meble.pl: numer mebla / numer elementu / mebel / element (najwyżej ${Labels.MAX_LABEL} znaków)">Nazwa formatki</span>
+                <span class="prop-value"><code class="label-code ${label.cut || longName ? 'warn' : ''}">${label.label}</code>
+                    <span class="label-count">${label.label.length}/${Labels.MAX_LABEL}</span></span>
+            </div>
+            ${labelNote}
+            <div class="prop-row">
                 <span class="prop-label">Typ</span>
                 <span class="prop-value" style="font-size:12px">${el.type}</span>
             </div>
         </div>`;
 
         // ── Dimensions ──
-        // Thickness of the band on one edge — the same lookup the cutting list uses
-        const _edgeT = (side) => {
-            const band = Store.edgeBandOn(el, side);
-            return band ? band.thickness : 0;
-        };
-        // Bands at the ends of a dimension shorten its cut size (same rule as the cutting list)
-        const roles = Ops.edgeRoles(el.type);
-        const cutLength = Math.round((el.length - _edgeT(roles.lengthEnds[0]) - _edgeT(roles.lengthEnds[1])) * 10) / 10;
-        const cutWidth  = Math.round((el.width  - _edgeT(roles.widthEnds[0]) - _edgeT(roles.widthEnds[1])) * 10) / 10;
-        // Show how each cut size comes about, so it can be checked by hand:
-        // "764 − 0.8 (lewo) − 0.8 (prawo) = 762.4"
-        const SIDE_NAME = { front: 'przód', back: 'tył', left: 'lewo', right: 'prawo' };
-        const cutSum = (total, sides, result) => {
-            const minus = sides.map(side => [side, _edgeT(side)]).filter(([, t]) => t > 0)
-                .map(([side, t]) => ` − ${t} (${SIDE_NAME[side]})`).join('');
-            return minus ? `${total}${minus} = ${result}` : `${total} (bez obrzeży na końcach)`;
-        };
-
+        // Finished size of the formatka, edge bands included — the size meble.pl is given
         html += `<div class="prop-section">
-            <div class="prop-section-title"><i class="fas fa-ruler-combined"></i> Wymiary formatki</div>
+            <div class="prop-section-title"><i class="fas fa-ruler-combined"></i> Wymiary formatki
+                <span class="prop-section-hint" title="Wymiar gotowej formatki, razem z obrzeżem — taki trafia do rozkroju meble.pl">z obrzeżem</span>
+            </div>
             <div class="prop-dims">
                 <div class="prop-dim-item"><label>Długość</label><input type="number" value="${el.length}" data-ep="length" min="10" max="3000"></div>
                 <div class="prop-dim-item"><label>Szerokość</label><input type="number" value="${el.width}" data-ep="width" min="10" max="3000"></div>
@@ -719,15 +794,6 @@
                     <label>Grubość</label>
                     <input type="number" value="${el.thickness}" data-ep="thickness" min="1" max="50" step="0.5" disabled title="Grubość wynika z wybranego materiału">
                 </div>
-            </div>
-            <div class="prop-cut-dims">
-                <i class="fas fa-cut" style="font-size:10px;margin-right:4px;color:#6b7280"></i>
-                <span title="Wymiar samej płyty, bez obrzeży">Wymiar cięcia:</span>
-                <strong>${cutLength} × ${cutWidth} mm</strong>
-            </div>
-            <div class="prop-cut-sums">
-                <div><span>Długość</span> ${cutSum(el.length, roles.lengthEnds, cutLength)}</div>
-                <div><span>Szerokość</span> ${cutSum(el.width, roles.widthEnds, cutWidth)}</div>
             </div>
         </div>`;
 
@@ -744,9 +810,9 @@
         // ── Material ──
         // Wood decor: more than 2000 mm across the grain does not fit the sheet, so the
         // cutting list swaps length and width (same rule as Export.generateCuttingList)
-        const grain = Export.grainLayout(el, cutLength, cutWidth);
+        const grain = Export.grainLayout(el);
         const grainNote = grain.status === 'swapped'
-            ? `<div class="prop-grain-note"><i class="fas fa-exchange-alt"></i> W rozkroju: <strong>${cutWidth} × ${cutLength} mm</strong> — długość zamieniona z szerokością, słoje wzdłuż ${cutWidth} mm.</div>`
+            ? `<div class="prop-grain-note"><i class="fas fa-exchange-alt"></i> W rozkroju: <strong>${el.width} × ${el.length} mm</strong> — długość zamieniona z szerokością, słoje wzdłuż ${el.width} mm.</div>`
             : grain.status === 'blocked'
                 ? `<div class="prop-grain-note danger"><i class="fas fa-exclamation-circle"></i> ${grain.across} mm w poprzek słojów — ponad ${Export.MAX_ACROSS_GRAIN} mm, meble.pl odrzuci tę formatkę.</div>`
                 : '';
@@ -759,13 +825,6 @@
                     <select class="prop-input" data-ep="materialId">
                         ${MATERIALS.map(m => `<option value="${m.id}" ${m.id === el.materialId ? 'selected' : ''}>${m.name}</option>`).join('')}
                     </select>
-                </div>
-            </div>
-            <div class="prop-row">
-                <span class="prop-label">Kolor</span>
-                <div class="prop-value" style="display:flex;align-items:center;gap:8px">
-                    <input type="color" value="${el.color}" data-ep="color" style="width:32px;height:24px;border:1px solid #ddd;border-radius:4px;cursor:pointer">
-                    <code style="font-size:10px">${el.color}</code>
                 </div>
             </div>
             <div class="prop-row">
@@ -791,8 +850,7 @@
         </div>`;
 
         // ── Edge bands ──
-        // An edge is only on or off: the band always matches the board (colour and thickness)
-        const elBand = Store.edgeBandFor(el.materialId);
+        // An edge is only on or off: the band always matches the board
         const renderEdge = (side, label) => {
             const edge = el.edges[side] || { has: false };
             return `<label class="edge-item ${edge.has ? 'active' : ''}" data-edge-side="${side}">
@@ -803,7 +861,7 @@
 
         html += `<div class="prop-section">
             <div class="prop-section-title"><i class="fas fa-border-style"></i> Obrzeża
-                <span class="prop-section-hint">${elBand ? `${elBand.thickness} mm, w kolorze płyty` : 'płyta bez obrzeża (0 mm)'}</span>
+                <span class="prop-section-hint">w kolorze płyty</span>
             </div>
             <div class="edge-grid">
                 ${renderEdge('front', 'Przód')}
@@ -849,13 +907,10 @@
 
                 const updates = { [prop]: val };
 
-                // When material changes, also update color
+                // The board decides the thickness (its colour is looked up, not stored)
                 if (prop === 'materialId') {
                     const newMat = Store.getMaterial(val);
-                    if (newMat) {
-                        updates.color = newMat.color;
-                        updates.thickness = newMat.thickness;
-                    }
+                    if (newMat) updates.thickness = newMat.thickness;
                 }
 
                 Store.updateElement(furniture.id, el.id, updates);
@@ -928,7 +983,8 @@
 
         // Rebuild 3D scene for structural changes
         const sceneChanges = ['furniture-add', 'furniture-remove', 'furniture-update', 'element-add',
-            'element-remove', 'element-update', 'active-change', 'view', 'import', 'undo', 'redo', 'reset', 'batch'];
+            'element-remove', 'element-update', 'active-change', 'view', 'import', 'undo', 'redo', 'reset', 'batch',
+            'materials'];   // a board changed colour or thickness
         if (!changeType || sceneChanges.includes(changeType)) {
             if (FP.Viewport) FP.Viewport.buildScene();
         }

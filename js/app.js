@@ -5,7 +5,7 @@
 (function(FP) {
     'use strict';
 
-    const { Store, Models, Viewport, Gizmo, ContextMenu, Export, UI, MATERIALS } = FP;
+    const { Store, Models, Viewport, Gizmo, ContextMenu, Export, Labels, UI, MATERIALS } = FP;
 
     // ═══════════════════════════════════════════════════════
     // INITIALIZATION
@@ -21,6 +21,11 @@
         // 2. Subscribe store -> UI refresh
         Store.subscribe((state, changeType, meta) => {
             UI.refreshAll(changeType, meta);
+            // Undo / redo also bring back the material list — keep an open materials window in step
+            if ((changeType === 'undo' || changeType === 'redo')
+                && document.getElementById('modal-materials')?.style.display === 'flex') {
+                renderMaterialsLists();
+            }
         });
 
         // 3. Populate form dropdowns
@@ -261,6 +266,7 @@
 
         // Type change in new furniture form
         document.getElementById('nf-type')?.addEventListener('change', updateFormVisibility);
+        document.getElementById('nf-name')?.addEventListener('input', updateNameHint);
 
         document.getElementById('nf-depth')?.addEventListener('input', updateCabinetCarcassDepth);
         document.getElementById('nf-material')?.addEventListener('change', updateCabinetCarcassDepth);
@@ -372,7 +378,21 @@
             if (typeEl) typeEl.value = type;
             updateFormVisibility();
         }
+        updateNameHint();
         openModal('modal-new-furniture');
+    }
+
+    // The furniture name is part of every formatka name (limit: Labels.MAX_FURNITURE_NAME
+    // letters and digits). Shows what the name turns into and whether it fits.
+    function updateNameHint() {
+        const hint = document.getElementById('nf-name-hint');
+        if (!hint) return;
+        const check = Labels.checkFurnitureName(document.getElementById('nf-name')?.value || '');
+        const no = Store.getState().furniture.length + 1;      // a new furniture goes to the end
+        hint.classList.toggle('error', !check.ok);
+        hint.innerHTML = check.ok
+            ? `W nazwach formatek: <code>${no}/1/${check.label}/…</code> &nbsp;${check.label.length}/${Labels.MAX_FURNITURE_NAME} liter i cyfr`
+            : `<i class="fas fa-exclamation-circle"></i> ${check.error}`;
     }
 
     function updateFormVisibility() {
@@ -451,9 +471,9 @@
         // start 10 mm back, an open shelf unit keeps them flush
         const defaults = {
             cabinet:     { w: 800, h: 720, d: 560, setback: 10, name: 'Szafka' },
-            niche_cabinet: { w: 800, h: 920, d: 560, setback: 10, name: 'Szafka z regałem' },
+            niche_cabinet: { w: 800, h: 920, d: 560, setback: 10, name: 'SzReg' },      // names: at most 6 letters
             // open niche → no shelves by default and a back in the furniture colour
-            nightstand:  { w: 450, h: 550, d: 400, setback: 0,  name: 'Szafka nocna', shelves: 0, back: 'plate18' },
+            nightstand:  { w: 450, h: 550, d: 400, setback: 0,  name: 'Nocna', shelves: 0, back: 'plate18' },
             shelf:       { w: 800, h: 300, d: 250, setback: 0,  name: 'Regał' },
             drawer_unit: { w: 600, h: 720, d: 500, setback: 0,  name: 'Komoda' },
             panel:       { w: 800, h: 400, d: 18,  setback: 0,  name: 'Płyta' },
@@ -472,6 +492,7 @@
         if (nameEl && Object.values(defaults).some(def => def.name === nameEl.value)) {
             nameEl.value = d.name;
         }
+        updateNameHint();
 
         updateCabinetCarcassDepth();
         updateNicheCabinetHeight();
@@ -516,17 +537,23 @@
     function createFurnitureFromForm() {
         const type = document.getElementById('nf-type')?.value || 'cabinet';
 
+        // ── Name: goes into the formatka names, so it must fit their limit ──
+        const name = (document.getElementById('nf-name')?.value || '').trim();
+        const nameCheck = Labels.checkFurnitureName(name);
+        if (!nameCheck.ok) {
+            UI.notify(nameCheck.error, 'error');
+            document.getElementById('nf-name')?.focus();
+            return;
+        }
+
         // ── Resolve material ──
         const matSelectVal = document.getElementById('nf-material')?.value || 'lam_bialy_18';
         const materialId = matSelectVal;
         const mat = Store.getMaterial(materialId);
-        const materialColor = mat?.color || '#CCCCCC';
         const materialThickness = mat?.thickness || 18;
 
-        // ── Resolve edge band (user picks from dropdown) ──
-
         const params = {
-            name:            document.getElementById('nf-name')?.value || 'Mebel',
+            name,
             width:           parseInt(document.getElementById('nf-width')?.value) || 800,
             height:          parseInt(document.getElementById('nf-height')?.value) || 720,
             depth:           parseInt(document.getElementById('nf-depth')?.value) || 560,
@@ -599,7 +626,7 @@
         openModal('modal-materials');
 
         document.getElementById('btn-add-material').onclick = () => {
-            Store.addMaterial({ name: 'Nowa płyta', thickness: 18, color: '#CCCCCC', code: 'NEW_MAT', priceM2: 50 });
+            Store.addMaterial({ name: 'Nowa płyta', thickness: 18, color: '#CCCCCC', code: 'NEW_MAT' });
             renderMaterialsLists();
         };
 
@@ -629,7 +656,6 @@
                 <span>Kod</span>
                 <span>Typ</span>
                 <span title="Dekor drewniany: kierunek słojów ma znaczenie przy rozkroju">Słoje</span>
-                <span title="Grubość obrzeża tej płyty (mm). Obrzeże jest zawsze w kolorze płyty; 0 = bez obrzeża">Obrzeże</span>
                 <span></span>
             </div>`;
             const rows = Store.getMaterials().map(m => {
@@ -647,7 +673,6 @@
                     <label class="mat-check" title="Dekor drewniany: kierunek słojów ma znaczenie przy rozkroju">
                         <input type="checkbox" data-field="grain" data-id="${m.id}" ${Store.materialHasGrain(m) ? 'checked' : ''}>
                     </label>
-                    <input class="mat-input" type="number" value="${Store.edgeThickness(m)}" data-field="edgeThickness" data-id="${m.id}" min="0" max="5" step="0.1" title="Grubość obrzeża (mm); 0 = bez obrzeża">
                     <div class="mat-cell-actions">
                         <button class="mat-btn-del" data-del-mat="${m.id}" title="Usuń"><i class="fas fa-trash"></i></button>
                     </div>
@@ -661,7 +686,20 @@
                     const field = inp.dataset.field;
                     let val = inp.type === 'number' ? parseFloat(inp.value)
                         : inp.type === 'checkbox' ? inp.checked : inp.value;
-                    Store.updateMaterial(id, { [field]: val });
+                    // An empty or zero thickness would collapse every board made of it
+                    if (field === 'thickness' && !(val > 0)) {
+                        inp.value = Store.getMaterial(id)?.thickness ?? 18;
+                        UI.notify('Grubość płyty musi być większa od zera', 'error');
+                        return;
+                    }
+                    // The store repaints / rebuilds everything made of this board
+                    const result = Store.updateMaterial(id, { [field]: val });
+                    if (result && (result.rebuilt || result.check)) {
+                        const parts = [];
+                        if (result.rebuilt) parts.push(`przebudowano mebli: ${result.rebuilt}`);
+                        if (result.check) parts.push(`do sprawdzenia (ręcznie dostrojone): ${result.check}`);
+                        UI.notify(`Nowa grubość płyty — ${parts.join(', ')}`, result.check ? 'warn' : 'success');
+                    }
                     // Update swatch background for color input
                     if (field === 'color') {
                         const row = matContainer.querySelector(`[data-mat-id="${id}"]`);
